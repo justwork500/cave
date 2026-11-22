@@ -4,13 +4,13 @@ CAVE shows how its own host is doing, as sensors you can put on dashboards and u
 
 | Sensor | Shows |
 |---|---|
-| `sensor.cave_host_cpu` | How busy the processor was since the last reading, in %. |
+| `sensor.cave_host_cpu` | How busy the processor was since the previous reading, in %. Right after CAVE starts it is the average since the host booted. |
 | `sensor.cave_host_memory` | Memory in use, in %. |
 | `sensor.cave_host_disk` | How full the disk holding CAVE's data folder is, in %. |
 | `sensor.cave_host_temperature` | The hottest temperature sensor on the host, in °C. |
 | `sensor.cave_host_uptime` | Hours since the host started. |
 
-Readings refresh every 15 seconds. CPU shows `unavailable` until the second reading.
+Readings refresh every 15 seconds.
 
 ## If a sensor is missing
 
