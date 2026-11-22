@@ -14,6 +14,7 @@ dependencies = [
     "cryptography>=43",
     "aiomqtt>=2.3",
     "jinja2>=3.1",
+    "smbprotocol>=1.15,<2",
 ]
 
 [project.optional-dependencies]
@@ -37,3 +38,7 @@ line-length = 120
 
 [tool.mypy]
 strict = true
+
+[[tool.mypy.overrides]]
+module = ["smbclient", "smbprotocol.*"]
+ignore_missing_imports = true

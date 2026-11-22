@@ -1,0 +1,3 @@
+{"serial_number": "00000-ABCDE", "settings": {"node_name": "Office air", "is_aqi_usa": true},
+ "status": {"battery": 80, "model": "AirVisual Pro"},
+ "measurements": {"pm25_ugm3": 12.3, "pm25_AQIUS": 52, "pm25_AQICN": 17, "co2_ppm": 612, "temperature_C": 21.456, "humidity_RH": 45}}
