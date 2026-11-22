@@ -32,6 +32,7 @@ from cave.db import Database
 from cave.envconfig import env_secret
 from cave.integrations.airvisual.service import AirVisualIntegration
 from cave.integrations.base import Integration, Integrations
+from cave.integrations.esphome.service import EsphomeIntegration
 from cave.integrations.fully.service import FullyKioskIntegration
 from cave.integrations.hue.service import HueIntegration
 from cave.integrations.kasa.service import KasaService
@@ -48,7 +49,7 @@ from cave.state import EventBus, StateMachine
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 log = logging.getLogger(__name__)
-INTEGRATIONS: list[Callable[[StateMachine, Credentials], Integration]] = [WledIntegration, ShellyIntegration, HueIntegration, FullyKioskIntegration, NutIntegration, AirVisualIntegration]  # each HTTP-device integration adds its class
+INTEGRATIONS: list[Callable[[StateMachine, Credentials], Integration]] = [WledIntegration, ShellyIntegration, HueIntegration, FullyKioskIntegration, NutIntegration, AirVisualIntegration, EsphomeIntegration]  # each HTTP-device integration adds its class
 STARTER_HOME = """dashboard:
   title: Home
   icon: home
