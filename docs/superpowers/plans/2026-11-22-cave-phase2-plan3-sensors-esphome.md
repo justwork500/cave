@@ -316,7 +316,8 @@ Connect = Callable[[str, str | None], EspSession]   # (host, encryption key or N
 def connect(host: str, key: str | None) -> EspSession: ...  # the real aioesphomeapi session, port 6053
 def describe(infos: list[Any]) -> tuple[list[EspEntity], list[str]]: ...  # mapped entities, skipped type names
 def value_of(state: Any) -> tuple[int, str, dict[str, Any]] | None: ...
-    # None for a state with missing_state set or a NaN number; sensors rounded to accuracy_decimals;
+    # "unavailable" for a state with missing_state set or a NaN number; None only to keep the last
+    # state (lock locking or unlocking); sensors rounded to accuracy_decimals;
     # light brightness 0-1 -> 0-255; cover and lock states use the same words as MQTT's mapping in
     # cave/integrations/mqtt/mapping.py
 ```
@@ -339,7 +340,7 @@ def value_of(state: Any) -> tuple[int, str, dict[str, Any]] | None: ...
 
 - [ ] **Step 1: Write the failing tests:**
   - `test_describe_maps_real_info_types`: build `aioesphomeapi` info objects (`SwitchInfo`, `LightInfo` with brightness, `SensorInfo` with a unit and `accuracy_decimals=1`, `BinarySensorInfo`, `TextSensorInfo`, `NumberInfo`, `SelectInfo`, `ButtonInfo`, `CoverInfo`, `LockInfo`, `ClimateInfo`). Every type but climate maps to the capability above with its attributes. `ClimateInfo` comes back in the skipped list, and two infos sharing an `object_id` get distinct ids.
-  - `test_value_of`: `SensorState(missing_state=True)` and a NaN give `None`. A light at brightness `0.5` gives `128`. A sensor of `21.456` with 1 decimal gives `"21.5"`. Cover and lock states use MQTT's words.
+  - `test_value_of`: `SensorState(missing_state=True)` and a NaN give `"unavailable"`. A light at brightness `0.5` gives `128`. A sensor of `21.456` with 1 decimal gives `"21.5"`. Cover and lock states use MQTT's words.
   - `test_probe_and_pair_paths`, with a fake `Connect`: started, `EncryptionRequired`, `WrongKey` and other errors give the `Found`s and `PairingError`s above. The key is saved only when given, and its text is absent from `caplog.text`.
   - `test_connect_registers_and_streams_states`: after `connect_device`, pushing a state through the fake's `on_state` updates the entity. Calling `on_stop` makes every entity `unavailable`.
   - `test_reconnect_picks_up_changes`: a second `connect_device` with one entity removed and one added makes the removed one `unavailable` and registers the new one.

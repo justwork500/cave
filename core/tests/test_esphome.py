@@ -147,9 +147,9 @@ def test_describe_maps_real_info_types() -> None:
 
 
 def test_value_of() -> None:
-    assert value_of(SensorState(key=3, state=1.0, missing_state=True)) is None
-    assert value_of(SensorState(key=3, state=math.nan)) is None
-    assert value_of(NumberState(key=6, state=math.nan)) is None
+    assert value_of(SensorState(key=3, state=1.0, missing_state=True)) == (3, "unavailable", {})
+    assert value_of(SensorState(key=3, state=math.nan)) == (3, "unavailable", {})
+    assert value_of(NumberState(key=6, state=math.nan)) == (6, "unavailable", {})
     assert value_of(SensorState(key=3, state=21.456), decimals=1) == (3, "21.5", {})
     assert value_of(NumberState(key=6, state=2.5)) == (6, "2.5", {})
     assert value_of(LightState(key=2, state=True, brightness=0.5)) == (2, "on", {"brightness": 128})
@@ -219,6 +219,24 @@ def test_connect_registers_and_streams_states(db: Database) -> None:
         assert states.get(temp).attributes == {"unit": "°C"}  # type: ignore[union-attr]
         await session.on_stop()
         assert value(states, relay) == value(states, temp) == "unavailable"
+        assert states.get(temp).attributes == {"unit": "°C"}  # type: ignore[union-attr]
+
+    asyncio.run(go())
+
+
+def test_failed_sensor_reads_unavailable(db: Database) -> None:
+    fake = FakeConnect((INFO, [TEMP]))
+    esp, states = make(db, fake)
+    temp = f"sensor.esphome_{MAC}_temperature"
+
+    async def go() -> None:
+        assert await esp.connect_device(MAC)
+        on_state = fake.sessions[0].on_state
+        assert on_state is not None
+        on_state(*value_of(SensorState(key=2, state=21.5)))  # type: ignore[misc]
+        assert value(states, temp) == "21.5"
+        on_state(*value_of(SensorState(key=2, state=math.nan)))  # type: ignore[misc]
+        assert value(states, temp) == "unavailable"
         assert states.get(temp).attributes == {"unit": "°C"}  # type: ignore[union-attr]
 
     asyncio.run(go())

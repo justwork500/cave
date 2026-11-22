@@ -135,19 +135,21 @@ def describe(infos: list[Any]) -> tuple[list[EspEntity], list[str]]:
     return entities, skipped
 
 
-def _number(n: float, decimals: int | None) -> str | None:
+def _number(n: float, decimals: int | None) -> str:
     if not math.isfinite(n):
-        return None
+        return "unavailable"  # a failed sensor sends NaN
     return f"{n:g}" if decimals is None else f"{round(n, decimals):.{max(decimals, 0)}f}"
 
 
 def value_of(state: Any, decimals: int | None = None) -> tuple[int, str, dict[str, Any]] | None:
-    """(key, value, attribute changes) for a state, or None when it carries no value.
+    """(key, value, attribute changes) for a state, or None to keep the last state (lock locking or unlocking).
+
+    A NaN number or a missing state reads "unavailable", so a failed sensor doesn't keep its stale value.
 
     `decimals` is the sensor's accuracy_decimals, which ESPHome sends with the entity, not the state.
     """
     if getattr(state, "missing_state", False):
-        return None
+        return state.key, "unavailable", {}
     value: str | None
     attrs: dict[str, Any] = {}
     if isinstance(state, SensorState):
