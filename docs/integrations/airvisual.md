@@ -5,8 +5,9 @@ CAVE reads your AirVisual Pro directly on your network. Readings never go throug
 ## Add a device
 
 1. On the unit, turn on file sharing (Samba) in its network settings, and note the Samba password shown there.
-2. Open **Devices** and choose **Add device**. CAVE looks for units on your local network ranges.
-3. Enter the Samba password and choose **Add**. The unit appears in Devices under the name set in its settings.
+2. Open **Devices**, choose **Add device**, and choose **Set up** next to IQAir AirVisual Pro.
+3. Type the unit's address, like `192.168.1.70`, and choose **Check**.
+4. Enter the Samba password and choose **Add**. The unit appears in Devices under the name set in its settings.
 
 To take a unit out of CAVE, open **Add device** again and choose **Remove**.
 
@@ -19,5 +20,5 @@ To take a unit out of CAVE, open **Add device** again and choose **Remove**.
 
 ## If something's wrong
 
-- **No unit found:** check that file sharing is on and that the unit's network is among the local ranges under **Network and certificate**.
+- **Check finds no unit:** make sure file sharing is on and the address is right, for example in your router's list of devices.
 - **Readings stop after the password changes:** remove the unit and add it again with the new password.
