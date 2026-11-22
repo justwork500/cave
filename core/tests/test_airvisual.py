@@ -219,9 +219,35 @@ def test_read_file_times_out(monkeypatch: pytest.MonkeyPatch) -> None:
         def register_session(self, host: str, **kw: Any) -> None:
             gate.wait(2)
 
-    with pytest.raises(DeviceError, match="no answer"):
-        read_with(monkeypatch, Slow())
-    gate.set()
+    monkeypatch.setattr(service, "smbclient", Slow())
+
+    async def go() -> None:
+        try:
+            with pytest.raises(DeviceError, match="no answer"):
+                await service.read_file(HOST, PW)
+        finally:
+            gate.set()  # before asyncio.run waits for the thread
+
+    asyncio.run(go())
+
+
+def test_a_read_that_never_started_leaves_the_host_free(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(service, "READ_SECONDS", 0.05)
+    real = asyncio.to_thread
+
+    async def queued_forever(*a: Any, **k: Any) -> Any:  # a saturated pool: the work item never starts
+        await asyncio.sleep(10)
+
+    async def go() -> None:
+        monkeypatch.setattr(service.asyncio, "to_thread", queued_forever)
+        with pytest.raises(DeviceError, match="no answer"):
+            await service.read_file(HOST, PW)
+        assert HOST not in service._running
+        monkeypatch.setattr(service.asyncio, "to_thread", real)
+        monkeypatch.setattr(service, "smbclient", FakeSmb(b'{"serial_number": "x"}'))
+        assert await service.read_file(HOST, PW) == {"serial_number": "x"}
+
+    asyncio.run(go())
 
 
 def test_a_stuck_host_gets_no_second_thread(monkeypatch: pytest.MonkeyPatch) -> None:
