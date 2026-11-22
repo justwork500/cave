@@ -1,17 +1,20 @@
 import asyncio
+import io
 import json
 import logging
+import threading
 from pathlib import Path
 from typing import Any
 
 import pytest
+from smbprotocol.exceptions import LogonFailure
 
 from cave.credentials import Credentials
 from cave.db import Database
 from cave.integrations.airvisual import service
 from cave.integrations.airvisual.service import AirVisualIntegration
 from cave.integrations.base import Device, PairingError
-from cave.integrations.http import DeviceError
+from cave.integrations.http import MAX_BYTES, DeviceError
 from cave.state import EventBus, StateMachine
 
 FIX = Path(__file__).parent / "fixtures" / "airvisual"
@@ -122,3 +125,100 @@ def test_unreadable_saved_password(db: Database, caplog: pytest.LogCaptureFixtur
         asyncio.run(air.poll())
     assert set(readings(states).values()) == {"unavailable"}
     assert "Remove the unit and add it again" in caplog.text
+
+
+def test_stalled_read_does_not_freeze_poll(db: Database, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(service, "READ_SECONDS", 0.05)
+    release = asyncio.Event()
+    calls = 0
+
+    async def stuck(host: str, password: str) -> Any:
+        nonlocal calls
+        calls += 1
+        await release.wait()
+        return fixture("measurements_dict")
+
+    async def go() -> None:
+        creds = Credentials(db, bytes(range(32)))
+        creds.set("airvisual", f"{SERIAL}:password", PW, "test")
+        states = StateMachine(EventBus())
+        air = AirVisualIntegration(states, creds, stuck)
+        air.attach(Device("airvisual", SERIAL, HOST, "AirVisual Pro", "Office air", {}))
+        await air.poll()
+        await air.poll()  # the first read is still in flight: no second one starts
+        assert calls == 1
+        assert set(readings(states).values()) == {"unavailable"}
+        release.set()
+        await asyncio.sleep(0.01)
+        await air.poll()  # and a unit that recovers reads again
+        assert calls == 2
+        assert readings(states)["pm25"] == "12.3"
+
+    asyncio.run(go())
+
+
+class Logon(LogonFailure):
+    def __str__(self) -> str:  # the real one needs a response header, which a test has none of
+        return "logon failure"
+
+
+class FakeSmb:
+    """Stands in for smbclient: records the connection caches and serves one file."""
+
+    def __init__(self, raw: bytes = b"{}", error: Exception | None = None) -> None:
+        self.raw, self.error = raw, error
+        self.caches: list[Any] = []
+        self.reset: list[Any] = []
+
+    def register_session(self, host: str, **kw: Any) -> None:
+        assert kw["password"] and kw["connection_timeout"] == 5
+        self.caches.append(kw["connection_cache"])
+        if self.error:
+            raise self.error
+
+    def open_file(self, path: str, mode: str, connection_cache: Any) -> Any:
+        assert connection_cache is self.caches[-1] and path.endswith(r"\airvisual\latest_config_measurements.json")
+        return io.BytesIO(self.raw)
+
+    def reset_connection_cache(self, connection_cache: Any) -> None:
+        self.reset.append(connection_cache)
+
+
+def read_with(monkeypatch: pytest.MonkeyPatch, fake: FakeSmb) -> Any:
+    monkeypatch.setattr(service, "smbclient", fake)
+    return asyncio.run(service.read_file(HOST, PW))
+
+
+def test_read_file_parses_and_uses_a_private_cache(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = FakeSmb(b'{"serial_number": "x"}')
+    assert read_with(monkeypatch, fake) == {"serial_number": "x"}
+    read_with(monkeypatch, fake)
+    assert fake.caches[0] is not fake.caches[1] and fake.caches == fake.reset  # fresh each call, always reset
+
+
+@pytest.mark.parametrize("fake, message", [
+    (FakeSmb(error=Logon.__new__(Logon)), "wrong password"),
+    (FakeSmb(error=OSError(rf"\{HOST}\airvisual {PW}")), "no answer"),
+    (FakeSmb(raw=b" " * (MAX_BYTES + 1)), "too large"),
+    (FakeSmb(raw=b"<html>" + PW.encode()), "no answer"),
+])
+def test_read_file_errors_carry_no_secret(fake: FakeSmb, message: str, monkeypatch: pytest.MonkeyPatch,
+                                          caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.DEBUG), pytest.raises(DeviceError) as e:
+        read_with(monkeypatch, fake)
+    assert str(e.value) == message and e.value.__cause__ is None and (e.value.__context__ is None or e.value.__suppress_context__)
+    assert PW not in caplog.text
+    assert fake.reset == fake.caches and len(fake.reset) == 1
+
+
+def test_read_file_times_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(service, "READ_SECONDS", 0.05)
+    gate = threading.Event()
+
+    class Slow(FakeSmb):
+        def register_session(self, host: str, **kw: Any) -> None:
+            gate.wait(2)
+
+    with pytest.raises(DeviceError, match="no answer"):
+        read_with(monkeypatch, Slow())
+    gate.set()

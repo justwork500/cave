@@ -22,6 +22,7 @@ from cave.state import Entity, StateMachine
 
 log = logging.getLogger(__name__)
 POLL_SECONDS = 30.0
+READ_SECONDS = 15.0
 SMB_PORT = 445
 BAD_REPLY = (KeyError, TypeError, ValueError, AttributeError, IndexError)
 Read = Callable[[str, str], Awaitable[Any]]
@@ -42,9 +43,12 @@ def _clean(serial: Any) -> str:
 
 
 def _read_sync(host: str, password: str) -> Any:
+    cache: dict[str, Any] = {}  # private, because smbclient's global pool reuses a session whatever the password
     try:
-        smbclient.register_session(host, username="airvisual", password=password, connection_timeout=5)
-        with smbclient.open_file(rf"\\{host}\airvisual\latest_config_measurements.json", mode="rb") as f:
+        smbclient.register_session(host, username="airvisual", password=password, connection_timeout=5,
+                                   connection_cache=cache)
+        with smbclient.open_file(rf"\\{host}\airvisual\latest_config_measurements.json", mode="rb",
+                                 connection_cache=cache) as f:
             raw = f.read(MAX_BYTES + 1)
         if len(raw) > MAX_BYTES:
             raise DeviceError("too large")
@@ -55,10 +59,17 @@ def _read_sync(host: str, password: str) -> Any:
         raise
     except Exception:  # noqa: BLE001 - the library's text may hold the path, so none of it is kept
         raise DeviceError("no answer") from None
+    finally:
+        smbclient.reset_connection_cache(connection_cache=cache)
 
 
 async def read_file(host: str, password: str) -> Any:
-    return await asyncio.to_thread(_read_sync, host, password)
+    # connection_timeout only bounds connecting; the rest of a stalled unit's read is cut off here.
+    # The thread itself can't be cancelled, so the integration never starts a second read while one runs.
+    try:
+        return await asyncio.wait_for(asyncio.to_thread(_read_sync, host, password), READ_SECONDS)
+    except TimeoutError:
+        raise DeviceError("no answer") from None
 
 
 async def _port_open(host: str, port: int) -> bool:
@@ -109,6 +120,7 @@ class AirVisualIntegration:
         self.states, self.credentials, self.read = states, credentials, read
         self._hosts: dict[str, str] = {}  # serial -> address
         self._entities: dict[str, dict[str, str]] = {}  # serial -> suffix -> entity id
+        self._reads: dict[str, asyncio.Task[Any]] = {}  # serial -> its read, while it is still running
 
     async def probe(self, host: str) -> Found | None:
         if not await _port_open(host, SMB_PORT):
@@ -144,6 +156,8 @@ class AirVisualIntegration:
 
     def detach(self, device_id: str) -> None:
         self._hosts.pop(device_id, None)
+        if task := self._reads.pop(device_id, None):
+            task.cancel()
         for entity in self._entities.pop(device_id, {}).values():
             self.states.remove(entity)
 
@@ -163,10 +177,20 @@ class AirVisualIntegration:
         if password is None:
             log.warning("AirVisual %s: its saved password can't be read. Remove the unit and add it again.", serial)
         else:
-            try:
-                values = _values(await self.read(host, password))
-            except (DeviceError, *BAD_REPLY) as e:
-                log.warning("AirVisual %s: %s", serial, e if isinstance(e, DeviceError) else "unexpected reply")
+            running = self._reads.get(serial)
+            if running and not running.done():  # a stalled read is still holding a thread: don't start another
+                log.warning("AirVisual %s: the last read hasn't finished.", serial)
+            else:
+                task = self._reads[serial] = asyncio.ensure_future(self.read(host, password))
+                task.add_done_callback(lambda t: t.cancelled() or t.exception())  # never "not retrieved"
+                await asyncio.wait({task}, timeout=READ_SECONDS)
+                try:
+                    if not task.done():
+                        log.warning("AirVisual %s: no answer.", serial)
+                    else:
+                        values = _values(task.result())
+                except (DeviceError, *BAD_REPLY) as e:
+                    log.warning("AirVisual %s: %s", serial, e if isinstance(e, DeviceError) else "unexpected reply")
         if serial not in self._hosts:  # detached while we waited
             return
         for suffix, entity in known.items():
