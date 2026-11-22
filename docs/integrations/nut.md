@@ -14,7 +14,7 @@ No sign-in is needed.
 2. Type the server's address, like `192.168.1.50`, and choose **Check**.
 3. Choose **Add**.
 
-One server is one device, and it covers every UPS it has. A UPS added to the server later appears in CAVE within a few seconds. Two NUT servers can't both have a UPS with the same name; if you add one, CAVE tells you to rename one in `ups.conf`.
+One server is one device, and it covers every UPS it has. A UPS added to the server later appears in CAVE within a few seconds. CAVE knows a server by its first UPS (by name). If two servers' first UPS has the same name, for example both `ups`, CAVE treats the second server as the first one at a new address and replaces it, so rename one in `ups.conf` before adding the second. If the servers share any other UPS name, CAVE refuses the second one and tells you to rename one in `ups.conf`.
 
 ## What each UPS gives you
 
@@ -31,7 +31,7 @@ A reading the UPS doesn't report, or reports as something other than a number, s
 
 ## Use it in an automation
 
-To be told when the power goes out, make an automation that runs when **UPS on battery** turns on and sends a notification.
+To be told when the power goes out, make an automation that runs when "`<UPS description or name>` On battery" turns on and sends a notification.
 
 ## If something's wrong
 
