@@ -36,6 +36,7 @@ from cave.integrations.hue.service import HueIntegration
 from cave.integrations.kasa.service import KasaService
 from cave.integrations.mqtt import config as mqtt_config
 from cave.integrations.mqtt.client import MqttService
+from cave.integrations.nut.service import NutIntegration
 from cave.integrations.shelly.service import ShellyIntegration
 from cave.integrations.system.service import SystemMonitor
 from cave.integrations.wled.service import WledIntegration
@@ -46,7 +47,7 @@ from cave.state import EventBus, StateMachine
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 log = logging.getLogger(__name__)
-INTEGRATIONS: list[Callable[[StateMachine, Credentials], Integration]] = [WledIntegration, ShellyIntegration, HueIntegration, FullyKioskIntegration]  # each HTTP-device integration adds its class
+INTEGRATIONS: list[Callable[[StateMachine, Credentials], Integration]] = [WledIntegration, ShellyIntegration, HueIntegration, FullyKioskIntegration, NutIntegration]  # each HTTP-device integration adds its class
 STARTER_HOME = """dashboard:
   title: Home
   icon: home
