@@ -282,7 +282,7 @@ async def test_same_server_repairs_to_its_old_id(db: Database) -> None:
     fake.servers[HOST] = {"ups": {"desk": "Desk UPS"}, "vars": {}}  # its first UPS was removed
     found, _ = await nut.pair(HOST, None)
     assert found.device_id == "rack"
-    fake.servers[OTHER] = {"ups": {"rack": ""}, "vars": {}}  # another server with an overlapping name
+    fake.servers[OTHER] = {"ups": {"zzz": "", "rack": ""}, "vars": {}}  # another server with an overlapping name
     with pytest.raises(PairingError, match="already has a UPS called rack"):
         await nut.pair(OTHER, None)
 
