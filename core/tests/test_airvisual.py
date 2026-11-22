@@ -222,3 +222,44 @@ def test_read_file_times_out(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(DeviceError, match="no answer"):
         read_with(monkeypatch, Slow())
     gate.set()
+
+
+def test_a_stuck_host_gets_no_second_thread(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(service, "READ_SECONDS", 0.05)
+    gate = threading.Event()
+
+    class Stuck(FakeSmb):
+        def __init__(self) -> None:
+            super().__init__(b'{"serial_number": "x"}')
+            self.sessions: list[str] = []
+
+        def register_session(self, host: str, **kw: Any) -> None:
+            self.sessions.append(host)
+            super().register_session(host, **kw)
+
+        def open_file(self, path: str, mode: str, connection_cache: Any) -> Any:
+            if HOST in path:
+                gate.wait(5)
+            return super().open_file(path, mode, connection_cache)
+
+    fake = Stuck()
+    monkeypatch.setattr(service, "smbclient", fake)
+
+    async def go() -> None:
+        with pytest.raises(DeviceError, match="no answer"):
+            await service.read_file(HOST, PW)  # times out, the thread is still blocked
+        with pytest.raises(DeviceError, match="no answer"):
+            await service.read_file(HOST, PW)  # refused at once
+        assert fake.sessions == [HOST]
+        assert await service.read_file("192.168.1.91", PW) == {"serial_number": "x"}  # another unit is fine
+        gate.set()
+        for _ in range(100):  # the thread ends, so the host is free again
+            await asyncio.sleep(0.02)
+            if HOST not in service._running:
+                break
+        assert await service.read_file(HOST, PW) == {"serial_number": "x"}
+
+    try:
+        asyncio.run(go())
+    finally:
+        gate.set()

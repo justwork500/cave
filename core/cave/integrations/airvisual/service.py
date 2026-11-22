@@ -25,6 +25,7 @@ POLL_SECONDS = 30.0
 READ_SECONDS = 15.0
 SMB_PORT = 445
 BAD_REPLY = (KeyError, TypeError, ValueError, AttributeError, IndexError)
+_running: set[str] = set()  # hosts whose read thread hasn't ended yet
 Read = Callable[[str, str], Awaitable[Any]]
 NOT_AIRVISUAL = "This doesn't look like an AirVisual Pro."
 # suffix -> (label, unit)
@@ -43,6 +44,13 @@ def _clean(serial: Any) -> str:
 
 
 def _read_sync(host: str, password: str) -> Any:
+    try:
+        return _read(host, password)
+    finally:
+        _running.discard(host)  # when the thread really ends, not when the caller gave up
+
+
+def _read(host: str, password: str) -> Any:
     cache: dict[str, Any] = {}  # private, because smbclient's global pool reuses a session whatever the password
     try:
         smbclient.register_session(host, username="airvisual", password=password, connection_timeout=5,
@@ -65,7 +73,10 @@ def _read_sync(host: str, password: str) -> Any:
 
 async def read_file(host: str, password: str) -> Any:
     # connection_timeout only bounds connecting; the rest of a stalled unit's read is cut off here.
-    # The thread itself can't be cancelled, so the integration never starts a second read while one runs.
+    # The thread can't be cancelled, so a host whose thread is still running gets no second one.
+    if host in _running:
+        raise DeviceError("no answer")
+    _running.add(host)
     try:
         return await asyncio.wait_for(asyncio.to_thread(_read_sync, host, password), READ_SECONDS)
     except TimeoutError:
