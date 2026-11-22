@@ -20,7 +20,8 @@ To take a device out of CAVE, open **Add device** again and choose **Remove**.
 - Locks read locked or unlocked. A lock that reports a jam reads **jammed**, so you can see it needs attention.
 - Other entity types, such as climate, fans and cameras, are skipped for now.
 - Devices push every change, so CAVE updates the moment something happens.
-- When you add or remove entities in the device's YAML, CAVE picks them up the next time the device connects. Removed ones read as unavailable.
+- When you add or remove entities in the device's YAML, CAVE picks them up the next time the device connects. Removed ones read as unavailable, also after CAVE restarts.
+- CAVE remembers each device's entities, so a device that's off when CAVE starts still shows its tiles, as unavailable, until it connects.
 
 ## If something's wrong
 

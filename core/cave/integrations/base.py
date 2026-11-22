@@ -89,6 +89,14 @@ class Integrations:
         return [Device(r["integration"], r["device_id"], r["host"], r["model"], r["name"],
                        json.loads(r["settings"])) for r in rows]
 
+    def update_settings(self, domain: str, device_id: str, settings: dict[str, Any]) -> None:
+        """Merge device-reported settings (an entity list) over the stored ones. Not audited: not a user change."""
+        existing = next((d for d in self.devices(domain) if d.device_id == device_id), None)
+        if existing is None:  # removed meanwhile
+            return
+        self._db.execute("UPDATE integration_devices SET settings = ? WHERE integration = ? AND device_id = ?",
+                         (json.dumps({**existing.settings, **settings}), domain, device_id))
+
     async def run(self) -> None:
         await asyncio.gather(*(self._run_one(i) for i in self.all()))
 

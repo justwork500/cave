@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import functools
 import logging
 import os
 from collections.abc import AsyncIterator, Callable
@@ -137,7 +138,10 @@ def create_app(settings: Settings) -> FastAPI:
     app.state.system.start()
     app.state.integrations = Integrations(app.state.db, app.state.credentials)
     for make in INTEGRATIONS:
-        app.state.integrations.register(make(app.state.states, app.state.credentials))
+        integration = make(app.state.states, app.state.credentials)
+        if isinstance(integration, EsphomeIntegration):  # it saves the entity lists its devices report
+            integration.save_settings = functools.partial(app.state.integrations.update_settings, "esphome")
+        app.state.integrations.register(integration)
     app.state.config = ConfigStore(settings.config_dir, app.state.db, app.state.bus)
     app.state.config.load_all()
     app.state.scripts = ScriptStore(settings.config_dir, app.state.db, app.state.bus)

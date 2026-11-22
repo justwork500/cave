@@ -256,3 +256,23 @@ def test_found_settings_are_saved_and_merged(app, users, fake):
     assert add(c).status_code == 200
     [d] = app.state.integrations.devices("fake")
     assert d.settings == {"x": 1, "y": 2}
+
+
+def test_update_settings_merges_and_persists(app):
+    app.state.db.execute("INSERT INTO integration_devices (integration, device_id, host, model, name, settings)"
+                         " VALUES ('fake', 'aabbccddeeff', '192.168.1.40', 'm', 'n', '{\"encrypted\": true}')")
+    before = len(audit.list_entries(app.state.db))
+    app.state.integrations.update_settings("fake", "aabbccddeeff", {"entities": [{"entity": "switch.x"}]})
+    [device] = app.state.integrations.devices("fake")
+    assert device.settings == {"encrypted": True, "entities": [{"entity": "switch.x"}]}
+    app.state.integrations.update_settings("fake", "missing", {"entities": []})  # not stored: nothing happens
+    assert [d.device_id for d in app.state.integrations.devices("fake")] == ["aabbccddeeff"]
+    assert len(audit.list_entries(app.state.db)) == before  # device-reported, not a user change
+
+
+def test_esphome_saves_its_entities_through_the_registry(app):
+    esp = app.state.integrations.get("esphome")
+    app.state.db.execute("INSERT INTO integration_devices (integration, device_id, host, model, name, settings)"
+                         " VALUES ('esphome', 'aabbccddeeff', '192.168.1.60', 'm', 'n', '{}')")
+    esp.save_settings("aabbccddeeff", {"entities": []})
+    assert app.state.integrations.devices("esphome")[0].settings == {"entities": []}

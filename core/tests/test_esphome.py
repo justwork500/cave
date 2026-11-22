@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 import math
 from typing import Any
@@ -527,3 +528,56 @@ def test_offline_command_says_not_responding(db: Database, caplog: pytest.LogCap
 
     asyncio.run(go())
     assert "RuntimeError" in caplog.text and KEY not in caplog.text
+
+
+SAVED = [
+    {"entity": f"switch.esphome_{MAC}_relay", "capability": "switch", "name": "Relay", "attributes": {}},
+    {"entity": f"sensor.esphome_{MAC}_temperature", "capability": "sensor", "name": "Temperature",
+     "attributes": {"unit": "°C"}},
+]
+
+
+def saving(db: Database, fake: FakeConnect, settings: dict[str, Any]
+           ) -> tuple[EsphomeIntegration, StateMachine, list[tuple[str, dict[str, Any]]]]:
+    creds = Credentials(db, bytes(range(32)))
+    states = StateMachine(EventBus())
+    saved: list[tuple[str, dict[str, Any]]] = []
+    esp = EsphomeIntegration(states, creds, fake, save_settings=lambda mac, s: saved.append((mac, s)))
+    esp.attach(Device("esphome", MAC, HOST, "esp32dev", "Workshop node", {"encrypted": False, **settings}))
+    return esp, states, saved
+
+
+def test_saved_entities_are_unavailable_before_any_connect(db: Database) -> None:
+    esp, states, saved = saving(db, FakeConnect(OSError()), {"entities": SAVED})
+    relay, temp = ent(RELAY), ent(TEMP)
+    assert states.entity(relay) == Entity(relay, "Workshop node Relay", None, "switch")
+    assert value(states, relay) == value(states, temp) == "unavailable"
+    assert states.get(temp).attributes == {"unit": "°C"}  # type: ignore[union-attr]
+    with pytest.raises(ValueError, match="isn't responding"):  # controllable, but no session yet
+        asyncio.run(states.command(relay, "turn_on", {}))
+    esp.detach(MAC)
+    assert states.entities() == [] and saved == []
+
+
+def test_connect_saves_a_changed_entity_list(db: Database) -> None:
+    fake = FakeConnect((INFO, [RELAY, TEMP]), (INFO, [RELAY, TEMP]), (INFO, [RELAY, FAN]))
+    esp, _, saved = saving(db, fake, {})
+
+    async def go() -> None:
+        assert await esp.connect_device(MAC)
+        assert saved == [(MAC, {"entities": SAVED})]
+        assert await esp.connect_device(MAC)
+        assert len(saved) == 1  # unchanged: not saved again
+        assert await esp.connect_device(MAC)
+        fan = {"entity": ent(FAN), "capability": "switch", "name": "Fan", "attributes": {}}
+        assert saved[-1] == (MAC, {"entities": [*SAVED, fan]})
+
+    asyncio.run(go())
+    json.dumps(saved)  # what's saved is JSON
+
+
+def test_restart_shows_saved_entities_unavailable(db: Database) -> None:
+    first, _, saved = saving(db, FakeConnect((INFO, [RELAY, TEMP])), {})
+    assert asyncio.run(first.connect_device(MAC))
+    _, states, _ = saving(db, FakeConnect(OSError()), json.loads(json.dumps(saved[-1][1])))  # CAVE restarts, the device is off
+    assert value(states, ent(RELAY)) == value(states, ent(TEMP)) == "unavailable"

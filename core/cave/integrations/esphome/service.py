@@ -6,7 +6,7 @@ put in an error or returned.
 
 import asyncio
 import logging
-from collections.abc import Coroutine
+from collections.abc import Callable, Coroutine
 from typing import Any
 
 from cave.credentials import Credentials
@@ -36,8 +36,11 @@ class EsphomeIntegration:
     pairing: Pairing = "key"
     pairing_hint = "The API encryption key from the device's YAML (api: encryption: key). Leave it empty if the device has none."
 
-    def __init__(self, states: StateMachine, credentials: Credentials, connect: Connect = connect) -> None:
+    def __init__(self, states: StateMachine, credentials: Credentials, connect: Connect = connect, *,
+                 save_settings: Callable[[str, dict[str, Any]], None] | None = None) -> None:
         self.states, self.credentials, self.connect = states, credentials, connect
+        self.save_settings = save_settings  # (mac, settings): keeps the entity list so tiles survive a restart
+        self._saved: dict[str, list[dict[str, Any]]] = {}  # mac -> the entity list last saved
         self._devices: dict[str, Device] = {}
         self._entities: dict[str, dict[str, EspEntity]] = {}  # mac -> entity id -> entity, all ever seen
         self._keys: dict[str, dict[int, str]] = {}  # mac -> the live session's key -> entity id
@@ -85,12 +88,24 @@ class EsphomeIntegration:
     def attach(self, device: Device) -> None:
         mac = device.device_id
         self._devices[mac] = device
-        self._entities.setdefault(mac, {})
+        known = self._entities.setdefault(mac, {})
+        self._saved[mac] = device.settings.get("entities", [])
+        for saved in self._saved[mac]:  # until the device connects, so one that's off still has its tiles
+            entity, capability = saved["entity"], saved["capability"]
+            if entity in known:
+                continue
+            self.states.register(Entity(entity, f"{device.name} {saved['name']}", None, capability))
+            if capability in CONTROLLABLE:
+                self.states.set_entity_handler(entity, self._handler)
+            object_id = entity.removeprefix(f"{capability}.esphome_{mac}_")
+            known[entity] = EspEntity(-1, capability, object_id, saved["name"], saved["attributes"])  # no live key
+            self.states.set(entity, "unavailable", saved["attributes"])
         if self._running:
             self._tasks[mac] = asyncio.get_running_loop().create_task(self._keep(mac))
 
     def detach(self, device_id: str) -> None:
         self._devices.pop(device_id, None)
+        self._saved.pop(device_id, None)
         self._keys.pop(device_id, None)
         self._stopped.pop(device_id, None)
         if task := self._tasks.pop(device_id, None):
@@ -180,6 +195,14 @@ class EsphomeIntegration:
         self._keys[mac] = keys
         for entity in known.keys() - keys.values():  # gone from the device's firmware
             self._set(entity, "unavailable")
+        listed = [{"entity": entity, "capability": e.capability, "name": e.name, "attributes": e.attributes}
+                  for entity, e in known.items()]
+        if self.save_settings is not None and listed != self._saved.get(mac):
+            try:
+                self.save_settings(mac, {"entities": listed})
+                self._saved[mac] = listed
+            except Exception as e:  # noqa: BLE001 - type name only; the live states still work
+                log.warning("ESPHome %s: saving its entity list failed (%s).", mac, type(e).__name__)
 
     async def _keep(self, mac: str) -> None:
         failures = 0
