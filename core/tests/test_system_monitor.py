@@ -35,34 +35,40 @@ def test_readings_from_fake_host(tmp_path):
     assert disk.value.isdigit() and disk.attributes["unit"] == "%"
 
 
-def test_missing_reading_is_unavailable_alone(tmp_path):
+def test_source_absent_at_start_is_not_registered(tmp_path):
     m, states, proc, _ = _monitor(tmp_path)
     (proc / "stat").write_text("cpu 100 0 100 800 0 0 0 0\n")
     (proc / "uptime").write_text("3600 1\n")
     m.start()
     (proc / "stat").write_text("cpu 200 0 200 1400 0 0 0 0\n")
     m.poll()
-    assert _val(states, "temperature").value == "unavailable"
-    assert _val(states, "memory").value == "unavailable"
-    assert _val(states, "cpu").value == "25"
-    assert _val(states, "uptime").value == "1"
+    assert _val(states, "temperature") is None and _val(states, "memory") is None
+    assert _val(states, "cpu").value == "25" and _val(states, "uptime").value == "1"
 
 
-def test_no_proc_at_all(tmp_path):
-    states = StateMachine(EventBus())
-    m = SystemMonitor(states, tmp_path, tmp_path / "nope", tmp_path / "nosys")
+def test_source_lost_later_is_unavailable_alone(tmp_path):
+    m, states, proc, _ = _monitor(tmp_path)
+    (proc / "stat").write_text("cpu 100 0 100 800 0 0 0 0\n")
+    (proc / "meminfo").write_text("MemTotal: 1000 kB\nMemAvailable: 250 kB\n")
+    (proc / "uptime").write_text("3600 1\n")
     m.start()
+    (proc / "meminfo").write_text("garbage\n")
+    (proc / "uptime").unlink()
+    (proc / "stat").write_text("cpu 200 0 200 1400 0 0 0 0\n")
     m.poll()
-    for key in ("cpu", "memory", "uptime", "temperature"):
-        assert _val(states, key).value == "unavailable"
+    assert _val(states, "memory").value == "unavailable" and _val(states, "uptime").value == "unavailable"
+    assert _val(states, "cpu").value == "25"
 
 
 def test_garbage_file_is_unavailable(tmp_path):
     m, states, proc, _ = _monitor(tmp_path)
+    (proc / "stat").write_text("cpu 1 0 1 8 0 0 0 0\n")
+    (proc / "meminfo").write_text("MemTotal: 1000 kB\nMemAvailable: 250 kB\n")
+    (proc / "uptime").write_text("3600 1\n")
+    m.start()
     (proc / "stat").write_text("cpu a b c\n")
     (proc / "meminfo").write_text("MemTotal: 0 kB\nMemAvailable: 0 kB\n")
     (proc / "uptime").write_text("soon\n")
-    m.start()
     m.poll()
     for key in ("cpu", "memory", "uptime"):
         assert _val(states, key).value == "unavailable"
@@ -74,6 +80,6 @@ def test_garbage_file_is_unavailable(tmp_path):
 def test_registered_in_the_app(tmp_path):
     app = create_app(Settings(db_path=tmp_path / "c.db", config_dir=tmp_path / "config"))
     try:
-        assert app.state.states.get("sensor.cave_host_cpu") is not None
+        assert app.state.states.get("sensor.cave_host_disk") is not None
     finally:
         app.state.db.close()

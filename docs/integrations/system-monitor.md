@@ -12,6 +12,6 @@ CAVE shows how its own host is doing, as sensors you can put on dashboards and u
 
 Readings refresh every 15 seconds. CPU shows `unavailable` until the second reading.
 
-## If a sensor reads unavailable
+## If a sensor is missing
 
-Each sensor works on its own. The readings come from Linux, so one is unavailable when the host doesn't provide it. A virtual machine, a container or a small board often has no temperature sensor, and a container can hide or change CPU and memory figures. CAVE keeps running and the other sensors still update.
+The readings come from Linux. A reading the host doesn't have isn't shown at all: a virtual machine or small board often has no temperature sensor, so you won't see one. A container can hide or change the CPU and memory figures. If a sensor that was working stops getting readings, it reads `unavailable` until they return. Each sensor works on its own, so the others keep updating.

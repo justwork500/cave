@@ -10,7 +10,7 @@ from cave.state import Entity, StateMachine
 
 log = logging.getLogger(__name__)
 POLL_SECONDS = 15.0
-BAD = (OSError, ValueError, IndexError, ZeroDivisionError)  # a missing, empty or garbled file
+BAD = (OSError, ValueError, IndexError, KeyError, ZeroDivisionError)  # a missing, empty or garbled file
 SENSORS = {
     "cpu": ("CAVE host CPU", "%"),
     "memory": ("CAVE host memory", "%"),
@@ -55,17 +55,28 @@ class SystemMonitor:
                 "temperature": self._temperature, "uptime": self._uptime}
 
     def start(self) -> None:
-        for key, (name, unit) in SENSORS.items():
+        """Registers only the readings this host has: one whose first read fails (no thermal zone in a VM) is left out."""
+        self._keys: list[str] = []
+        for key, read in self._readings().items():
+            try:
+                read()
+            except BAD:
+                if key != "cpu":  # the first cpu read has no earlier sample to compare, so judge it by the file alone
+                    continue
+                try:
+                    self._cpu = self._cpu_times()
+                except BAD:
+                    continue
+            name, unit = SENSORS[key]
             entity = f"sensor.cave_host_{key}"
             self.states.register(Entity(entity, name, None, "sensor"))
             self.states.set(entity, "unavailable", {"unit": unit})
-        try:
-            self._cpu = self._cpu_times()
-        except BAD:
-            self._cpu = None
+            self._keys.append(key)
+        self.poll()  # so every reading but the cpu (which needs two samples) has a value from the start
 
     def poll(self) -> None:
-        for key, read in self._readings().items():
+        for key in self._keys:
+            read = self._readings()[key]
             try:
                 value = read()
             except BAD:

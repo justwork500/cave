@@ -102,9 +102,6 @@ def test_default_dashboard_choice(app, users, garage):
 
 
 def test_summary_only_your_tiles(app, users, garage):
-    for e in list(app.state.states.entities()):  # the host sensors read unavailable off Linux, which isn't this test's subject
-        if e.entity_id.startswith("sensor.cave_host_"):
-            app.state.states.remove(e.entity_id)
     app.state.states.set("light.kids_room", "unavailable")
     app.state.db.execute(
         "INSERT INTO automation_traces (item_id, test, started_at, finished_at, outcome, trace) VALUES "
