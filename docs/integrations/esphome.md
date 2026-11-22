@@ -16,6 +16,7 @@ To take a device out of CAVE, open **Add device** again and choose **Remove**.
 ## What works today
 
 - Switches, lights (with brightness when the light has it), sensors, text sensors, binary sensors, numbers, selects, buttons, covers and locks.
+- Locks read locked or unlocked. A lock that reports a jam reads **jammed**, so you can see it needs attention.
 - Other entity types, such as climate, fans and cameras, are skipped for now.
 - Devices push every change, so CAVE updates the moment something happens.
 - When you add or remove entities in the device's YAML, CAVE picks them up the next time the device connects. Removed ones read as unavailable.

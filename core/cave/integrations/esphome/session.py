@@ -49,7 +49,9 @@ CAPABILITIES: dict[type, str] = {
     BinarySensorInfo: "binary_sensor", NumberInfo: "number", SelectInfo: "select", ButtonInfo: "button",
     CoverInfo: "cover", LockInfo: "lock",
 }
-LOCK_WORDS = {LockState.LOCKED: "locked", LockState.UNLOCKED: "unlocked"}  # as MQTT's mapping
+# MQTT's words, plus "jammed" so a person sees it; locking and unlocking keep the last state
+LOCK_WORDS = {LockState.LOCKED: "locked", LockState.UNLOCKED: "unlocked", LockState.OPEN: "unlocked",
+              LockState.JAMMED: "jammed"}
 COVER_MOVING = {CoverOperation.IS_OPENING: "opening", CoverOperation.IS_CLOSING: "closing"}
 
 
@@ -176,7 +178,7 @@ class _Session:
             await on_stop()
 
         try:
-            await self._client.connect(on_stop=stopped, login=True)
+            await self._client.connect(on_stop=stopped, login=True, log_errors=False)  # its text holds host and MAC
             device = await self._client.device_info()
             infos, _services = await self._client.list_entities_services()
         except RequiresEncryptionAPIError:

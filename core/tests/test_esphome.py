@@ -319,3 +319,68 @@ def test_detach_stops_session_and_removes_entities(db: Database) -> None:
             await runner
 
     asyncio.run(go())
+
+
+def test_lock_open_and_jammed() -> None:
+    assert value_of(LockEntityState(key=10, state=LockState.OPEN)) == (10, "unlocked", {})
+    assert value_of(LockEntityState(key=10, state=LockState.JAMMED)) == (10, "jammed", {})
+    assert value_of(LockEntityState(key=10, state=LockState.LOCKING)) is None
+    assert value_of(LockEntityState(key=10, state=LockState.UNLOCKING)) is None
+
+
+def test_crash_outside_start_is_logged_and_retried(db: Database, monkeypatch: pytest.MonkeyPatch,
+                                                   caplog: pytest.LogCaptureFixture) -> None:
+    monkeypatch.setattr(service, "BACKOFF", (0,))
+    fake = FakeConnect((INFO, [RELAY]))
+    calls = 0
+
+    def flaky(host: str, key: str | None) -> FakeSession:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise RuntimeError(KEY)
+        return fake(host, key)
+
+    esp, states = make(db, fake)
+    esp.connect = flaky
+
+    async def go() -> None:
+        runner = asyncio.create_task(esp.run())
+        for _ in range(100):
+            await asyncio.sleep(0)
+            if fake.sessions and fake.sessions[0].on_state:
+                break
+        assert calls == 2
+        fake.sessions[0].on_state(1, "on", {})  # type: ignore[misc]
+        assert value(states, f"switch.esphome_{MAC}_relay") == "on"
+        runner.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await runner
+        assert fake.sessions[0].stopped
+
+    asyncio.run(go())
+    assert "RuntimeError" in caplog.text and KEY not in caplog.text
+
+
+def test_real_session_turns_off_library_error_logs(monkeypatch: pytest.MonkeyPatch) -> None:
+    from aioesphomeapi.client import APIClient
+    from aioesphomeapi.core import RequiresEncryptionAPIError
+
+    from cave.integrations.esphome.session import connect
+
+    seen: dict[str, Any] = {}
+
+    async def recorder(self: Any, **kwargs: Any) -> None:
+        seen.update(kwargs)
+        raise RequiresEncryptionAPIError("needs a key")
+
+    monkeypatch.setattr(APIClient, "connect", recorder)
+
+    async def go() -> None:
+        session = connect(HOST, None)
+        with pytest.raises(EncryptionRequired):
+            await session.start(lambda *_: None, FakeSession((INFO, [])).stop)
+        await session.stop()
+
+    asyncio.run(go())
+    assert seen["log_errors"] is False and seen["login"] is True

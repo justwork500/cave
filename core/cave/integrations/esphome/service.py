@@ -184,10 +184,15 @@ class EsphomeIntegration:
         failures = 0
         try:
             while mac in self._devices:
-                if await self.connect_device(mac):
-                    failures = 0
-                    await self._stopped[mac].wait()
-                else:
+                try:
+                    if await self.connect_device(mac):
+                        failures = 0
+                        await self._stopped[mac].wait()
+                    else:
+                        failures += 1
+                except Exception as e:  # noqa: BLE001 - type name only; the loop must go on
+                    log.error("ESPHome %s: connecting failed unexpectedly (%s).", mac, type(e).__name__)
+                    self._all_unavailable(mac)
                     failures += 1
                 await asyncio.sleep(BACKOFF[min(max(failures - 1, 0), len(BACKOFF) - 1)])
         finally:
