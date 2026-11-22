@@ -37,6 +37,7 @@ from cave.integrations.kasa.service import KasaService
 from cave.integrations.mqtt import config as mqtt_config
 from cave.integrations.mqtt.client import MqttService
 from cave.integrations.shelly.service import ShellyIntegration
+from cave.integrations.system.service import SystemMonitor
 from cave.integrations.wled.service import WledIntegration
 from cave.scripts.service import RunnerClient, ScriptService
 from cave.scripts.store import ScriptStore
@@ -89,9 +90,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await manager.start()
     kasa_task = asyncio.create_task(app.state.kasa.run())
     integrations_task = asyncio.create_task(app.state.integrations.run())
+    system_task = asyncio.create_task(app.state.system.run())
     try:
         yield
     finally:
+        system_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await system_task
         integrations_task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await integrations_task
@@ -125,6 +130,8 @@ def create_app(settings: Settings) -> FastAPI:
     app.state.states = StateMachine(app.state.bus)
     app.state.kasa = KasaService(app.state.db, app.state.states)
     app.state.kasa.load()
+    app.state.system = SystemMonitor(app.state.states, settings.db_path.parent)
+    app.state.system.start()
     app.state.integrations = Integrations(app.state.db, app.state.credentials)
     for make in INTEGRATIONS:
         app.state.integrations.register(make(app.state.states, app.state.credentials))
