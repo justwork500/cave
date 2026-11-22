@@ -60,6 +60,8 @@ class FakeSession:
         self.on_state: OnState | None = None
         self.on_stop: OnStop | None = None
         self.stopped = False
+        self.fail = False
+        self.sent: list[tuple[int, str, dict[str, Any]]] = []
 
     async def start(self, on_state: OnState, on_stop: OnStop) -> tuple[EspInfo, list[EspEntity]]:
         self.on_state, self.on_stop = on_state, on_stop
@@ -68,7 +70,9 @@ class FakeSession:
         return self.result
 
     async def command(self, entity: EspEntity, command: str, args: dict[str, Any]) -> None:
-        raise NotImplementedError
+        if self.fail:
+            raise RuntimeError(f"boom {KEY}")
+        self.sent.append((entity.key, command, args))
 
     async def stop(self) -> None:
         self.stopped = True
@@ -213,8 +217,6 @@ def test_connect_registers_and_streams_states(db: Database) -> None:
         session.on_state(99, "ignored", {})  # a key CAVE skipped
         assert value(states, relay) == "on"
         assert states.get(temp).attributes == {"unit": "°C"}  # type: ignore[union-attr]
-        with pytest.raises(ValueError, match="isn't responding"):
-            await states.command(relay, "turn_on", {})
         await session.on_stop()
         assert value(states, relay) == value(states, temp) == "unavailable"
         assert states.get(temp).attributes == {"unit": "°C"}  # type: ignore[union-attr]
@@ -384,3 +386,126 @@ def test_real_session_turns_off_library_error_logs(monkeypatch: pytest.MonkeyPat
 
     asyncio.run(go())
     assert seen["log_errors"] is False and seen["login"] is True
+
+
+LAMP = EspEntity(4, "light", "lamp", "Lamp", {"supports_brightness": True})
+LEVEL = EspEntity(5, "number", "level", "Level", {"min": 0.0, "max": 10.0, "step": 1.0})
+MODE = EspEntity(6, "select", "mode", "Mode", {"options": ["eco", "fast"]})
+BELL = EspEntity(7, "button", "bell", "Bell", {})
+BLIND = EspEntity(8, "cover", "blind", "Blind", {})
+DOOR = EspEntity(9, "lock", "door", "Door", {})
+ALL = [RELAY, LAMP, LEVEL, MODE, BELL, BLIND, DOOR]
+
+
+def ent(e: EspEntity) -> str:
+    return f"{e.capability}.esphome_{MAC}_{e.object_id}"
+
+
+def test_commands_reach_the_session(db: Database) -> None:
+    fake = FakeConnect((INFO, ALL))
+    esp, states = make(db, fake)
+
+    async def go() -> None:
+        assert await esp.connect_device(MAC)
+        session = fake.sessions[0]
+        session.on_state(1, "on", {})
+        session.on_state(4, "off", {})
+        rows = [
+            (RELAY, "turn_on", {}, "turn_on", {}), (RELAY, "turn_off", {}, "turn_off", {}),
+            (RELAY, "toggle", {}, "turn_off", {}),  # it is on
+            (LAMP, "turn_on", {"brightness": 255}, "turn_on", {"brightness": 255}),
+            (LAMP, "turn_on", {}, "turn_on", {}), (LAMP, "turn_off", {}, "turn_off", {}),
+            (LAMP, "toggle", {}, "turn_on", {}),  # it is off
+            (LEVEL, "set_value", {"value": 4}, "set_value", {"value": 4}),
+            (MODE, "select_option", {"option": "eco"}, "select_option", {"option": "eco"}),
+            (BELL, "press", {}, "press", {}),
+            (BLIND, "open", {}, "open", {}), (BLIND, "close", {}, "close", {}), (BLIND, "stop", {}, "stop", {}),
+            (DOOR, "lock", {}, "lock", {}), (DOOR, "unlock", {}, "unlock", {}),
+        ]
+        for e, command, args, sent, sent_args in rows:
+            session.sent.clear()
+            await states.command(ent(e), command, args)
+            assert session.sent == [(e.key, sent, sent_args)], (e.object_id, command)
+        session.on_state(1, "off", {})
+        session.sent.clear()
+        await states.command(ent(RELAY), "toggle", {})
+        assert session.sent == [(1, "turn_on", {})]
+
+    asyncio.run(go())
+
+
+def test_real_session_calls_the_library(monkeypatch: pytest.MonkeyPatch) -> None:
+    from aioesphomeapi import LockCommand
+    from aioesphomeapi.client import APIClient
+
+    from cave.integrations.esphome.session import connect
+
+    calls: list[tuple[str, tuple[Any, ...], dict[str, Any]]] = []
+    for name in ("switch_command", "light_command", "number_command", "select_command", "button_command",
+                 "cover_command", "lock_command"):
+        monkeypatch.setattr(APIClient, name, lambda self, *a, _n=name, **k: calls.append((_n, a, k)))
+    rows: list[tuple[EspEntity, str, dict[str, Any], tuple[str, tuple[Any, ...], dict[str, Any]]]] = [
+        (RELAY, "turn_on", {}, ("switch_command", (1, True), {})),
+        (RELAY, "turn_off", {}, ("switch_command", (1, False), {})),
+        (LAMP, "turn_on", {"brightness": 255}, ("light_command", (4,), {"state": True, "brightness": 1.0})),
+        (LAMP, "turn_on", {}, ("light_command", (4,), {"state": True, "brightness": None})),
+        (LAMP, "turn_off", {}, ("light_command", (4,), {"state": False})),
+        (LEVEL, "set_value", {"value": 4}, ("number_command", (5, 4.0), {})),
+        (MODE, "select_option", {"option": "eco"}, ("select_command", (6, "eco"), {})),
+        (BELL, "press", {}, ("button_command", (7,), {})),
+        (BLIND, "open", {}, ("cover_command", (8,), {"position": 1.0})),
+        (BLIND, "close", {}, ("cover_command", (8,), {"position": 0.0})),
+        (BLIND, "stop", {}, ("cover_command", (8,), {"stop": True})),
+        (DOOR, "lock", {}, ("lock_command", (9, LockCommand.LOCK), {})),
+        (DOOR, "unlock", {}, ("lock_command", (9, LockCommand.UNLOCK), {})),
+    ]
+
+    async def go() -> None:
+        session = connect(HOST, None)
+        for e, command, args, expected in rows:
+            calls.clear()
+            await session.command(e, command, args)
+            assert calls == [expected], (e.object_id, command)
+        calls.clear()
+        with pytest.raises(ValueError, match="can't press"):
+            await session.command(RELAY, "press", {})
+        assert calls == []
+
+    asyncio.run(go())
+
+
+def test_unknown_command_refused(db: Database) -> None:
+    fake = FakeConnect((INFO, ALL))
+    esp, states = make(db, fake)
+
+    async def go() -> None:
+        assert await esp.connect_device(MAC)
+        for e, command in [(RELAY, "press"), (BELL, "turn_on"), (BLIND, "toggle"), (DOOR, "open_latch"),
+                           (DOOR, "toggle")]:
+            with pytest.raises(ValueError, match="^" + f"This device can't {command.replace('_', ' ')}."):
+                await states.command(ent(e), command, {})
+        assert fake.sessions[0].sent == []
+
+    asyncio.run(go())
+
+
+def test_offline_command_says_not_responding(db: Database, caplog: pytest.LogCaptureFixture) -> None:
+    fake = FakeConnect((INFO, [RELAY]))
+    esp, states = make(db, fake)
+
+    async def go() -> None:
+        assert await esp.connect_device(MAC)
+        session = fake.sessions[0]
+        await session.on_stop()  # the session is gone
+        with pytest.raises(ValueError, match="isn't responding"):
+            await states.command(ent(RELAY), "turn_on", {})
+        assert await esp.connect_device(MAC)
+        session = fake.sessions[-1]
+        session.fail = True  # the library fails while sending
+        with caplog.at_level(logging.WARNING), pytest.raises(ValueError, match="isn't responding") as err:
+            await states.command(ent(RELAY), "turn_on", {})
+        assert err.value.__suppress_context__ and KEY not in str(err.value)
+        assert session.sent == []
+
+    asyncio.run(go())
+    assert "RuntimeError" in caplog.text and KEY not in caplog.text

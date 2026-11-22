@@ -16,6 +16,7 @@ To take a device out of CAVE, open **Add device** again and choose **Remove**.
 ## What works today
 
 - Switches, lights (with brightness when the light has it), sensors, text sensors, binary sensors, numbers, selects, buttons, covers and locks.
+- What you can do: switches turn on, off or toggle. Lights turn on (with a brightness, if the light has it), off or toggle. Numbers take a value in their range, selects take one of their options, buttons press, covers open, close or stop, and locks lock or unlock.
 - Locks read locked or unlocked. A lock that reports a jam reads **jammed**, so you can see it needs attention.
 - Other entity types, such as climate, fans and cameras, are skipped for now.
 - Devices push every change, so CAVE updates the moment something happens.

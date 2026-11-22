@@ -12,6 +12,7 @@ from typing import Any
 from cave.credentials import Credentials
 from cave.integrations.base import Device, Found, Pairing, PairingError
 from cave.integrations.esphome.session import (
+    COMMANDS,
     Connect,
     EncryptionRequired,
     EspEntity,
@@ -214,4 +215,18 @@ class EsphomeIntegration:
             await asyncio.gather(*tasks, return_exceptions=True)
 
     async def _handler(self, entity: str, command: str, args: dict[str, Any]) -> None:
-        raise ValueError(NOT_RESPONDING)  # commands come with the next change
+        capability = entity.split(".", 1)[0]
+        toggles = capability in ("switch", "light") and command == "toggle"
+        if command not in COMMANDS[capability] and not toggles:
+            raise ValueError(f"This device can't {command.replace('_', ' ')}.")
+        found = next(((m, e) for m, known in self._entities.items() if (e := known.get(entity))), None)
+        if found is None or (session := self._sessions.get(found[0])) is None                 or self._keys.get(found[0], {}).get(found[1].key) != entity:  # no live session, or gone from the firmware
+            raise ValueError(NOT_RESPONDING)
+        if toggles:
+            current = self.states.get(entity)
+            command = "turn_off" if current is not None and current.value == "on" else "turn_on"
+        try:
+            await session.command(found[1], command, args)
+        except Exception as e:  # noqa: BLE001 - type name only: the text may hold the key
+            log.warning("ESPHome %s: a command failed (%s).", found[0], type(e).__name__)
+            raise ValueError(NOT_RESPONDING) from None

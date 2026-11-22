@@ -20,6 +20,7 @@ from aioesphomeapi import (
     LightColorCapability,
     LightInfo,
     LightState,
+    LockCommand,
     LockEntityState,
     LockInfo,
     LockState,
@@ -52,6 +53,11 @@ CAPABILITIES: dict[type, str] = {
 # MQTT's words, plus "jammed" so a person sees it; locking and unlocking keep the last state
 LOCK_WORDS = {LockState.LOCKED: "locked", LockState.UNLOCKED: "unlocked", LockState.OPEN: "unlocked",
               LockState.JAMMED: "jammed"}
+# capability -> the commands the real session sends; the service refuses anything else before it gets here
+COMMANDS: dict[str, set[str]] = {
+    "switch": {"turn_on", "turn_off"}, "light": {"turn_on", "turn_off"}, "number": {"set_value"},
+    "select": {"select_option"}, "button": {"press"}, "cover": {"open", "close", "stop"}, "lock": {"lock", "unlock"},
+}
 COVER_MOVING = {CoverOperation.IS_OPENING: "opening", CoverOperation.IS_CLOSING: "closing"}
 
 
@@ -201,7 +207,29 @@ class _Session:
         return info, entities
 
     async def command(self, entity: EspEntity, command: str, args: dict[str, Any]) -> None:
-        raise NotImplementedError  # Task 5
+        c, key = self._client, entity.key
+        match entity.capability, command:
+            case "switch", "turn_on" | "turn_off":
+                c.switch_command(key, command == "turn_on")
+            case "light", "turn_off":
+                c.light_command(key, state=False)
+            case "light", "turn_on":
+                level = args.get("brightness")  # 0-255 in CAVE, 0-1 in ESPHome
+                c.light_command(key, state=True, brightness=None if level is None else level / 255)
+            case "number", "set_value":
+                c.number_command(key, float(args["value"]))
+            case "select", "select_option":
+                c.select_command(key, str(args["option"]))
+            case "button", "press":
+                c.button_command(key)
+            case "cover", "open" | "close":
+                c.cover_command(key, position=1.0 if command == "open" else 0.0)
+            case "cover", "stop":
+                c.cover_command(key, stop=True)
+            case "lock", "lock" | "unlock":
+                c.lock_command(key, LockCommand.LOCK if command == "lock" else LockCommand.UNLOCK)
+            case _:
+                raise ValueError(f"This device can't {command.replace('_', ' ')}.")
 
     async def stop(self) -> None:
         await self._client.disconnect()
