@@ -90,3 +90,15 @@ def test_cpu_has_a_value_right_after_start(tmp_path):
     (proc / "stat").write_text("cpu 100 0 100 800 0 0 0 0"+chr(10))
     m.start()
     assert _val(states, "cpu").value == "20"
+
+
+def test_unreadable_thermal_zone_is_skipped(tmp_path):
+    m, states, _, sys = _monitor(tmp_path)
+    zones = sys / "class/thermal"
+    (zones / "thermal_zone0/temp").mkdir(parents=True)  # a directory: reading it raises OSError
+    (zones / "thermal_zone1").mkdir()
+    (zones / "thermal_zone1/temp").write_text("garbage")  # ValueError
+    (zones / "thermal_zone2").mkdir()
+    (zones / "thermal_zone2/temp").write_text("48000")
+    m.start()
+    assert _val(states, "temperature").value == "48.0"

@@ -42,8 +42,13 @@ class SystemMonitor:
         return str(round(100 * usage.used / usage.total))
 
     def _temperature(self) -> str:
-        zones = [int(p.read_text()) for p in (self.sys / "class/thermal").glob("thermal_zone*/temp")]
-        return f"{max(zones) / 1000:.1f}"
+        zones: list[int] = []
+        for p in (self.sys / "class/thermal").glob("thermal_zone*/temp"):
+            try:
+                zones.append(int(p.read_text()))
+            except (OSError, ValueError):  # one broken zone must not hide the others
+                continue
+        return f"{max(zones) / 1000:.1f}"  # no readable zone: max() raises ValueError
 
     def _uptime(self) -> str:
         return str(int(float((self.proc / "uptime").read_text().split()[0]) / 3600))
