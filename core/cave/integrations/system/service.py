@@ -23,7 +23,7 @@ SENSORS = {
 class SystemMonitor:
     def __init__(self, states: StateMachine, data_dir: Path, proc: Path = Path("/proc"), sys: Path = Path("/sys")) -> None:
         self.states, self.data_dir, self.proc, self.sys = states, data_dir, proc, sys
-        self._cpu: tuple[int, int] | None = None  # (busy, total) jiffies at the last sample
+        self._cpu = (0, 0)  # (busy, total) jiffies at the last sample
 
     def _cpu_times(self) -> tuple[int, int]:
         fields = [int(x) for x in (self.proc / "stat").read_text().splitlines()[0].split()[1:]]
@@ -31,8 +31,6 @@ class SystemMonitor:
 
     def _cpu_reading(self) -> str:
         previous, self._cpu = self._cpu, self._cpu_times()
-        if previous is None:
-            raise ValueError("no earlier sample")
         return str(round(100 * (self._cpu[0] - previous[0]) / (self._cpu[1] - previous[1])))
 
     def _memory(self) -> str:
@@ -57,22 +55,17 @@ class SystemMonitor:
     def start(self) -> None:
         """Registers only the readings this host has: one whose first read fails (no thermal zone in a VM) is left out."""
         self._keys: list[str] = []
+        self._cpu = (0, 0)  # so the first cpu value is the busy share since boot
         for key, read in self._readings().items():
             try:
-                read()
+                value = read()
             except BAD:
-                if key != "cpu":  # the first cpu read has no earlier sample to compare, so judge it by the file alone
-                    continue
-                try:
-                    self._cpu = self._cpu_times()
-                except BAD:
-                    continue
+                continue
             name, unit = SENSORS[key]
             entity = f"sensor.cave_host_{key}"
             self.states.register(Entity(entity, name, None, "sensor"))
-            self.states.set(entity, "unavailable", {"unit": unit})
+            self.states.set(entity, value, {"unit": unit})
             self._keys.append(key)
-        self.poll()  # so every reading but the cpu (which needs two samples) has a value from the start
 
     def poll(self) -> None:
         for key in self._keys:

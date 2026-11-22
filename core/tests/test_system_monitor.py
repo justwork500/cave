@@ -24,7 +24,7 @@ def test_readings_from_fake_host(tmp_path):
         (sys / "class/thermal" / name).mkdir(parents=True)
         (sys / "class/thermal" / name / "temp").write_text(temp)
     m.start()
-    assert _val(states, "cpu").value == "unavailable"
+    assert _val(states, "cpu").value == "20"
     (proc / "stat").write_text("cpu 200 0 200 1400 0 0 0 0\n")
     m.poll()
     expected = {"cpu": "25", "memory": "75", "temperature": "55.2", "uptime": "2"}
@@ -83,3 +83,10 @@ def test_registered_in_the_app(tmp_path):
         assert app.state.states.get("sensor.cave_host_disk") is not None
     finally:
         app.state.db.close()
+
+
+def test_cpu_has_a_value_right_after_start(tmp_path):
+    m, states, proc, _ = _monitor(tmp_path)
+    (proc / "stat").write_text("cpu 100 0 100 800 0 0 0 0"+chr(10))
+    m.start()
+    assert _val(states, "cpu").value == "20"
