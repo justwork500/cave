@@ -227,6 +227,9 @@ async def test_name_collision_refused(db: Database) -> None:
         await nut.pair(OTHER, None)
     found, _ = await nut.pair(HOST, None)  # the same server again, at any address, is an update
     assert found.device_id == "rack"
+    fake.servers["192.168.1.71"] = {"ups": {"rack": "Rack UPS"}, "vars": {}}  # the same server at a new address is an update
+    found, _ = await nut.pair("192.168.1.71", None)
+    assert found.device_id == "rack"
 
 
 @runs
@@ -253,3 +256,43 @@ async def test_detach_removes_entities(db: Database) -> None:
     assert states.get("binary_sensor.nut_rack_low_battery") is None
     await nut.poll()  # nothing attached, nothing happens
     nut.detach("rack")
+
+
+@runs
+async def test_exchange_oversized_line_is_too_large(monkeypatch: pytest.MonkeyPatch) -> None:
+    connect(monkeypatch, reader_with("BEGIN LIST UPS", "UPS a " + "x" * 200_000))
+    with pytest.raises(NutError, match="^too large$"):
+        await client.exchange(HOST, ["LIST UPS"])
+
+
+@runs
+async def test_too_large_reply_reads_unavailable(db: Database) -> None:
+    nut, states, fake = make(db)
+    attach(nut)
+    await nut.poll()
+    fake.servers[HOST] = NutError("too large")
+    await nut.poll()
+    assert value(states, "sensor.nut_desk_battery") == "unavailable"
+
+
+@runs
+async def test_same_server_repairs_to_its_old_id(db: Database) -> None:
+    nut, _, fake = make(db)
+    attach(nut)  # attached as "rack"
+    fake.servers[HOST] = {"ups": {"desk": "Desk UPS"}, "vars": {}}  # its first UPS was removed
+    found, _ = await nut.pair(HOST, None)
+    assert found.device_id == "rack"
+    fake.servers[OTHER] = {"ups": {"rack": ""}, "vars": {}}  # another server with an overlapping name
+    with pytest.raises(PairingError, match="already has a UPS called rack"):
+        await nut.pair(OTHER, None)
+
+
+@runs
+async def test_non_finite_readings_are_unavailable(db: Database) -> None:
+    nut, states, fake = make(db)
+    desk = fake.servers[HOST]["vars"]["desk"]  # type: ignore[index]
+    desk.update({"input.voltage": "nan", "battery.charge": "inf", "ups.load": "-inf", "battery.runtime": "nan"})
+    attach(nut)
+    await nut.poll()
+    for key in ("input_voltage", "battery", "load", "runtime"):
+        assert value(states, f"sensor.nut_desk_{key}") == "unavailable"

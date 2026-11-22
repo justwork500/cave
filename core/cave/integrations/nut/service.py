@@ -2,8 +2,10 @@
 
 import asyncio
 import logging
+import math
 import re
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
 
 from cave.credentials import Credentials
@@ -16,12 +18,19 @@ POLL_SECONDS = 5.0
 NOT_NUT = "This doesn't look like a NUT server. CAVE needs upsd on port 3493."
 # suffix -> (label, value variable, unit, how to turn the reading into the value)
 SENSORS: dict[str, tuple[str, str, str, Callable[[str], str]]] = {
-    "battery": ("Battery", "battery.charge", "%", lambda v: str(round(float(v)))),
-    "runtime": ("Runtime", "battery.runtime", "min", lambda v: str(round(float(v) / 60))),
-    "load": ("Load", "ups.load", "%", lambda v: str(round(float(v)))),
-    "input_voltage": ("Input voltage", "input.voltage", "V", lambda v: f"{float(v):.1f}"),
+    "battery": ("Battery", "battery.charge", "%", lambda v: str(round(_number(v)))),
+    "runtime": ("Runtime", "battery.runtime", "min", lambda v: str(round(_number(v) / 60))),
+    "load": ("Load", "ups.load", "%", lambda v: str(round(_number(v)))),
+    "input_voltage": ("Input voltage", "input.voltage", "V", lambda v: f"{_number(v):.1f}"),
 }
 FLAGS = {"on_battery": ("On battery", "OB"), "low_battery": ("Low battery", "LB")}  # words of ups.status
+
+
+def _number(v: str) -> float:
+    n = float(v)
+    if not math.isfinite(n):
+        raise ValueError(v)  # "nan" and "inf" read as missing
+    return n
 
 
 def _clean(name: str) -> str:
@@ -54,8 +63,13 @@ class NutIntegration:
         found = await self.probe(host)
         if found is None:
             raise PairingError(NOT_NUT)
+        names = {_clean(n) for n in found.settings["ups"]}
         for other, ups in self._ups.items():
-            if other != found.device_id:
+            if names & ups.keys():
+                if self._hosts[other] == host:  # the same server, whatever its first UPS is now
+                    return replace(found, device_id=other), {}
+                if other == found.device_id:  # the same server at a new address: an update
+                    continue
                 for name in found.settings["ups"]:
                     if _clean(name) in ups:
                         raise PairingError(f"Another NUT server already has a UPS called {_clean(name)}. Rename one in ups.conf.")

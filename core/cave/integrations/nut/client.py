@@ -26,7 +26,10 @@ async def _read(reader: asyncio.StreamReader, command: str, budget: list[int]) -
     lists = command.startswith("LIST ")
     rows: list[list[str]] = []
     while True:
-        raw = await reader.readline()
+        try:
+            raw = await reader.readline()
+        except ValueError:  # a line longer than the reader's limit
+            raise NutError("too large") from None
         if not raw:
             raise NutError("no answer")
         budget[0] -= 1
