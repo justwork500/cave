@@ -116,6 +116,8 @@ class FakeNut:
                 name = command.removeprefix("LIST VAR ")
                 if name not in server["ups"]:
                     raise NutError("refused UNKNOWN-UPS")
+                if word := server.get("refused", {}).get(name):
+                    raise NutError(f"refused {word}")
                 rows += [["VAR", name, k, v] for k, v in server["vars"].get(name, {}).items()]
         return rows
 
@@ -245,6 +247,18 @@ async def test_offline_reads_unavailable(db: Database) -> None:
     assert value(states, "sensor.nut_desk_battery") == "unavailable"
     assert value(states, "binary_sensor.nut_desk_on_battery") == "unavailable"
     assert value(states, "sensor.nut_attic_battery") == "70"
+
+
+@runs
+async def test_stale_ups_does_not_blank_its_neighbour(db: Database) -> None:
+    nut, states, fake = make(db)
+    fake.servers[HOST]["refused"] = {"rack": "DATA-STALE"}  # type: ignore[index]
+    attach(nut)
+    await nut.poll()
+    assert value(states, "sensor.nut_desk_battery") == "87"
+    assert value(states, "binary_sensor.nut_desk_on_battery") == "on"
+    assert value(states, "sensor.nut_rack_battery") == "unavailable"
+    assert value(states, "binary_sensor.nut_rack_on_battery") == "unavailable"
 
 
 @runs

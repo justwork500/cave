@@ -111,15 +111,24 @@ class NutIntegration:
         for entity in self._entities.get(server, set()):
             self._set(entity, "unavailable")
 
+    async def _variables(self, server: str, host: str, name: str) -> list[list[str]]:
+        try:
+            return await self.exchange(host, [f"LIST VAR {name}"])
+        except NutError as e:
+            if not str(e).startswith("refused"):  # no answer, too large: the whole server is unavailable
+                raise
+            log.warning("NUT server %s, UPS %s: %s", server, _clean(name), e)
+            return []  # this UPS alone reads unavailable
+
     async def _poll_one(self, server: str) -> None:
         host = self._hosts.get(server)
         if host is None:  # detached since poll() listed it
             return
         try:
-            # Two exchanges: asking for the variables of a UPS that has gone would be refused, and fail them all.
             listed = {r[1]: r[2] if len(r) > 2 else "" for r in await self.exchange(host, ["LIST UPS"])
                       if r[0] == "UPS" and len(r) > 1 and _clean(r[1])}
-            rows = await self.exchange(host, [f"LIST VAR {name}" for name in listed]) if listed else []
+            # One exchange per UPS: upsd refuses a stale or gone UPS, and that must not fail the others.
+            rows = [r for got in await asyncio.gather(*(self._variables(server, host, n) for n in listed)) for r in got]
         except NutError as e:
             log.warning("NUT server %s: %s", server, e)
             self._all_unavailable(server)
