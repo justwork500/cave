@@ -7,7 +7,7 @@ import { FluentProvider } from "@fluentui/react-components";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { MemoryRouter } from "react-router";
+import { RouterProvider, createMemoryRouter } from "react-router";
 import { ThemeContext } from "../app/prefs";
 import { AppRoutes } from "../app/routes";
 import { type ThemeName, themes } from "../app/theme";
@@ -59,9 +59,7 @@ function Preview() {
     <ThemeContext.Provider value={{ theme: current, setTheme }}>
       <QueryClientProvider client={client}>
         <FluentProvider theme={themes[current]} className="root" data-theme={current}>
-          <MemoryRouter initialEntries={[path]}>
-            <AppRoutes />
-          </MemoryRouter>
+          <RouterProvider router={createMemoryRouter([{ path: "*", element: <AppRoutes /> }], { initialEntries: [path] })} />
         </FluentProvider>
       </QueryClientProvider>
     </ThemeContext.Provider>

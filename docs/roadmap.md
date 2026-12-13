@@ -10,7 +10,6 @@ Items marked *(code)* come from `shortcut:` comments in the source; each comment
 - **Name and trademark check** for "CAVE" (GitHub, PyPI, Docker Hub, GHCR), and the account to publish under, as the Phase 1 design lists under "Open before going public".
 - **Backup and restore:** there is no backup screen; the install guide describes a manual backup. Add a tested restore walkthrough.
 - **Console speed:** the main bundle is now about 540 kB (admin pages load on demand). Fonts and the shared UI library are the bulk of what remains.
-- **Editors:** warn before leaving the automation, dashboard or script editor with unsaved changes. The dashboard builder already warns when the tab is closed.
 - **Repository hygiene:** never push local branches made before commits switched to the GitHub no-reply address (for example `backup/before-noreply`); they carry a personal email address.
 - The Phase 1 plans' checkboxes were never ticked. Treat the merged code and the exit gate as the record, not the checklists.
 

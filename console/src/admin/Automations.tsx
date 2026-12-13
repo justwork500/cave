@@ -10,6 +10,7 @@ import { parse } from "yaml";
 import { api, message } from "../api/client";
 import type { Listed, Trace } from "../api/types";
 import { YamlEditor } from "../editor/YamlEditor";
+import { useLeaveGuard } from "./LeaveGuard";
 import { DataTable, DeleteButton, ErrorBar, Page } from "./Page";
 import { RECIPES, type Recipe } from "./recipes";
 import { SentenceBuilder, useChoices } from "./SentenceBuilder";
@@ -203,6 +204,7 @@ export function AutomationEditor() {
   const [reviewing, setReviewing] = useState(false);
   const original = isNew ? "" : (doc.data?.yaml ?? "");
   const text = edited ?? (isNew ? "" : original);
+  const guard = useLeaveGuard(text !== original && text !== "");
   const sentence = kinds === "automations" && text ? fromYaml(text) : null;
   const id = params.id ?? (() => {
     try {
@@ -218,7 +220,10 @@ export function AutomationEditor() {
       setReviewing(false);
       void client.invalidateQueries({ queryKey: [kinds] });
       void client.invalidateQueries({ queryKey: ["doc", kinds, id] });
-      if (isNew) navigate(`/admin/automations/${kinds}/${id}`, { replace: true });
+      if (isNew) {
+        guard.allow();
+        navigate(`/admin/automations/${kinds}/${id}`, { replace: true });
+      }
       else setEdited(undefined);
     },
     onError: () => setReviewing(false),
@@ -228,6 +233,7 @@ export function AutomationEditor() {
     onSuccess: async () => {
       client.removeQueries({ queryKey: ["doc", kinds, id] });
       await client.invalidateQueries({ queryKey: [kinds] });
+      guard.allow();
       navigate("/admin/automations");
     },
   });
@@ -250,6 +256,7 @@ export function AutomationEditor() {
         </>
       }
     >
+      {guard.dialog}
       <ErrorBar error={doc.error ?? save.error ?? remove.error} />
       <TabList selectedValue={tab} onTabSelect={(_, d) => setTab(String(d.value))}>
         <Tab value="simple">Simple</Tab>

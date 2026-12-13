@@ -2,7 +2,7 @@ import { FluentProvider } from "@fluentui/react-components";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import type { ReactElement } from "react";
-import { MemoryRouter } from "react-router";
+import { RouterProvider, createMemoryRouter } from "react-router";
 import { vi } from "vitest";
 import { themes } from "../app/theme";
 
@@ -53,7 +53,7 @@ export function renderWith(ui: ReactElement, path = "/") {
   return render(
     <QueryClientProvider client={client}>
       <FluentProvider theme={themes.light}>
-        <MemoryRouter initialEntries={[path]}>{ui}</MemoryRouter>
+        <RouterProvider router={createMemoryRouter([{ path: "*", element: ui }], { initialEntries: [path] })} />
       </FluentProvider>
     </QueryClientProvider>,
   );

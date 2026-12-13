@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { api, message } from "../api/client";
 import { YamlEditor } from "../editor/YamlEditor";
+import { useLeaveGuard } from "./LeaveGuard";
 import { DataTable, ErrorBar, Page, when } from "./Page";
 
 interface Param {
@@ -153,6 +154,7 @@ export function ScriptEditor() {
   const script = useQuery({ queryKey: ["script", file], queryFn: () => api.get<Script>(`/scripts/${encodeURIComponent(file)}`) });
   const log = useQuery({ queryKey: ["script-runs", file], queryFn: () => runs(file) });
   const [text, setText] = useState<string>();
+  const guard = useLeaveGuard(text !== undefined && text !== script.data?.text);
   const save = useMutation({
     mutationFn: () => api.put<Script>(`/scripts/${encodeURIComponent(file)}`, { text }),
     onSuccess: (s) => {
@@ -171,6 +173,7 @@ export function ScriptEditor() {
         </Button>
       }
     >
+      {guard.dialog}
       <ErrorBar error={script.error ?? save.error} />
       {s && (
         <>
