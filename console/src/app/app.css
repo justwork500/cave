@@ -83,31 +83,48 @@ a { color: var(--accent); }
   background: var(--active); color: var(--muted); border-color: transparent; }
 .root .fui-Input, .root .fui-Select__select, .root .fui-Textarea { border-radius: var(--radius-field); }
 
-/* ---- the shell: a sidebar on the page ground, one hairline, no top bar ---- */
-.app { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 100vh; }
-.sidebar {
-  position: sticky; top: 0; height: 100vh; overflow-y: auto;
-  display: flex; flex-direction: column; gap: 8px; padding: 20px 12px 16px;
-  border-right: 1px solid var(--border); background: var(--ground);
+/* ---- the shell: a top bar with the areas, a sub-menu for the area's pages, one hairline ---- */
+.app { min-height: 100vh; }
+.topbar.wide {
+  position: sticky; top: 0; z-index: 3; height: 56px; padding: 0 20px;
+  display: flex; align-items: center; gap: 24px; background: var(--ground); border-bottom: 1px solid var(--border);
 }
 .brand {
-  display: inline-flex; align-items: center; gap: 10px; padding: 4px 10px 12px;
+  display: inline-flex; align-items: center; gap: 10px; padding: 4px 0;
   color: var(--text); text-decoration: none; font-size: 17px; font-weight: 600; letter-spacing: 0.02em;
 }
 .brand .mark { color: var(--accent); flex: none; }
+.bar-nav { display: flex; align-items: center; gap: 2px; min-width: 0; overflow-x: auto; }
+.bar-nav a, .bar-nav .nav-locked {
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; min-height: 36px; padding: 6px 12px;
+  border-radius: 8px; color: var(--text); text-decoration: none; font-size: 14px;
+}
+.bar-nav a:hover { background: var(--active); }
+.bar-nav a.active { background: var(--active); font-weight: 600; box-shadow: inset 0 -2px 0 var(--accent); }
+.bar-end { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+.mode-link {
+  padding: 6px 14px; border-radius: var(--radius-control); border: 1px solid var(--control);
+  color: var(--text); text-decoration: none; font-size: 13px; font-weight: 600; margin-right: 4px;
+}
+.mode-link:hover { background: var(--active); }
 .nav { display: grid; gap: 20px; }
 .nav-label { padding: 0 10px 6px; font-size: 12px; line-height: 16px; color: var(--muted); }
-.nav ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-.nav a, .nav-locked {
+.nav ul, .subnav ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.nav a, .nav-locked, .subnav a {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   min-height: 32px; padding: 6px 10px; border-radius: 8px;
   color: var(--text); text-decoration: none; font-size: 14px;
 }
-.nav a:hover { background: var(--active); }
-.nav a.active { background: var(--active); font-weight: 600; }
+.nav a:hover, .subnav a:hover { background: var(--active); }
+.nav a.active, .subnav a.active { background: var(--active); font-weight: 600; }
+.nav-list { display: grid; gap: 2px; }
 .nav-locked { color: var(--muted); }
+.admin-shell { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 32px; align-items: start; }
+.admin-shell:not(:has(.subnav)) { grid-template-columns: minmax(0, 1fr); }
+.subnav { position: sticky; top: 88px; }
+.admin-body { min-width: 0; }
 .sidebar-foot { margin-top: auto; display: flex; align-items: center; gap: 4px; padding-top: 12px; }
-.user-button { flex: 1; justify-content: flex-start; min-width: 0; }
+.user-button { min-width: 0; }
 .topbar {
   position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 4px;
   height: 48px; padding: 0 8px 0 4px; background: var(--ground); border-bottom: 1px solid var(--border);
@@ -124,7 +141,7 @@ a { color: var(--accent); }
 .page { max-width: 1100px; margin: 0 auto; }
 .page.narrow { max-width: 560px; }
 
-@media (max-width: 1100px) { .app { display: block; } .main { padding: 24px 24px 40px; } }
+@media (max-width: 1100px) { .main { padding: 24px 24px 40px; } }
 @media (max-width: 600px) { .main { padding: 20px 16px 40px; } }
 
 /* ---- sign-in and setup: the mark, one tonal panel, nothing else ---- */

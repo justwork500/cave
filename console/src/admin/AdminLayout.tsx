@@ -1,6 +1,8 @@
 import { Spinner } from "@fluentui/react-components";
 import { type ComponentType, type ReactNode, Suspense, lazy } from "react";
-import { Outlet, useOutletContext } from "react-router";
+import { NavLink, Outlet, useLocation, useOutletContext } from "react-router";
+import { useFolded } from "../app/live";
+import { areaOf, areasFor } from "../app/nav";
 import type { Me } from "../api/types";
 import { NoAccess } from "../pages/NoAccess";
 
@@ -60,12 +62,35 @@ export function Guard({ section, children }: { section: string | null; children:
   return ok ? children : <NoAccess />;
 }
 
+/** The pages of the current area, down the left; an area with one page has none. Phones use the menu sheet instead. */
+function SubNav({ me }: { me: Me }) {
+  const folded = useFolded();
+  const areas = areasFor(me.sections);
+  const area = areaOf(areas, useLocation().pathname);
+  if (folded || !area || area.items.length < 2) return null;
+  return (
+    <nav aria-label={area.title} className="subnav">
+      <p className="nav-label">{area.title}</p>
+      <ul>
+        {area.items.map((i) => (
+          <li key={i.path}><NavLink to={i.path} end={i.path === "/admin"}>{i.title}</NavLink></li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
 export function AdminLayout() {
   const me = useMe();
   if (me.sections.length === 0) return <NoAccess />;
   return (
-    <Suspense fallback={<Spinner label="Loading…" />}>
-      <Outlet context={me} />
-    </Suspense>
-  );  // the sidebar (MenuBar) lists these pages, from app/nav.ts
+    <div className="admin-shell">
+      <SubNav me={me} />
+      <div className="admin-body">
+        <Suspense fallback={<Spinner label="Loading…" />}>
+          <Outlet context={me} />
+        </Suspense>
+      </div>
+    </div>
+  );  // the top bar (MenuBar) lists the areas and SubNav the pages, from app/nav.ts
 }

@@ -5,11 +5,11 @@ import {
 import { DismissRegular, LockClosedRegular, NavigationRegular, PersonRegular } from "@fluentui/react-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, NavLink, useNavigate } from "react-router";
+import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { api } from "../../api/client";
 import type { Item, Me } from "../../api/types";
 import { useFolded, useLive } from "../live";
-import { dashboardPath, navFor } from "../nav";
+import { type Area, areaOf, areasFor, dashboardPath } from "../nav";
 import { Bell } from "./Bell";
 
 export { dashboardPath } from "../nav";
@@ -30,42 +30,21 @@ export function Mark({ size = 24 }: { size?: number }) {
   );
 }
 
-function Nav({ me, onGo }: { me: Me; onGo?: () => void }) {
+/** Dashboards this person can see in the list: deleted files are left out, restricted ones show a lock. */
+function useDashboards() {
   const items = useQuery({ queryKey: ["items"], queryFn: () => api.get<Item[]>("/items") });
-  const dashboards = (items.data ?? []).filter((i) => i.kind === "dashboard" && !i.missing);
-  return (
-    <nav aria-label="Main" className="nav">
-      {dashboards.length > 0 && (
-        <div className="nav-group">
-          <p className="nav-label">Dashboards</p>
-          <ul>
-            {dashboards.map((d) => (
-              <li key={d.id}>
-                {d.allowed ? (
-                  <NavLink to={dashboardPath(d.id)} end onClick={onGo}>{d.name}</NavLink>
-                ) : (
-                  <span className="nav-locked" title="You don't have access to this dashboard">
-                    {d.name} <LockClosedRegular aria-label="restricted" />
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {navFor(me.sections).map((g) => (
-        <div key={g.group} className="nav-group">
-          <p className="nav-label">{g.group}</p>
-          <ul>
-            {g.items.map((i) => (
-              <li key={i.path}>
-                <NavLink to={i.path} end={i.path === "/admin"} onClick={onGo}>{i.title}</NavLink>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
-    </nav>
+  return (items.data ?? []).filter((i) => i.kind === "dashboard" && !i.missing);
+}
+
+function DashboardLinks({ onGo }: { onGo?: () => void }) {
+  return useDashboards().map((d) =>
+    d.allowed ? (
+      <NavLink key={d.id} to={dashboardPath(d.id)} end onClick={onGo}>{d.name}</NavLink>
+    ) : (
+      <span key={d.id} className="nav-locked" title="You don't have access to this dashboard">
+        {d.name} <LockClosedRegular aria-label="restricted" />
+      </span>
+    ),
   );
 }
 
@@ -73,7 +52,7 @@ function UserMenu({ me }: { me: Me }) {
   const live = useLive();
   const navigate = useNavigate();
   return (
-    <Menu positioning="above-start">
+    <Menu positioning="below-end">
       <MenuTrigger disableButtonEnhancement>
         <Button className="user-button" appearance="subtle" icon={<PersonRegular />}>{me.display_name}</Button>
       </MenuTrigger>
@@ -87,15 +66,39 @@ function UserMenu({ me }: { me: Me }) {
   );
 }
 
-/** The sidebar on the page ground; on a phone, a 48px bar with the same navigation in a sheet. */
+/** The links in the middle of the bar: the six areas in the admin center, the dashboards in the Home app. */
+function BarLinks({ areas, current, admin }: { areas: Area[]; current: Area | undefined; admin: boolean }) {
+  if (admin) {
+    return (
+      <nav aria-label="Areas" className="bar-nav">
+        {areas.map((a) => (
+          <Link key={a.id} to={a.items[0]?.path ?? "/admin"} aria-current={a === current ? "page" : undefined}
+                className={a === current ? "active" : undefined}>
+            {a.title}
+          </Link>
+        ))}
+      </nav>
+    );
+  }
+  return <nav aria-label="Dashboards" className="bar-nav"><DashboardLinks /></nav>;
+}
+
+/** The top bar. In the admin center: areas, Home switch. In the Home app: dashboards, and Manage if you have a console section. */
 export function MenuBar({ me }: { me: Me }) {
   const narrow = useFolded();
   const [open, setOpen] = useState(false);
+  const { pathname } = useLocation();
+  const areas = areasFor(me.sections);
+  const admin = areas.length > 0 && (pathname === "/admin" || pathname.startsWith("/admin/"));
+  const current = areaOf(areas, pathname);
   const home = (
     <Link to="/" className="brand" aria-label="CAVE home">
       <Mark />
       <span>CAVE</span>
     </Link>
+  );
+  const mode = areas.length > 0 && (
+    <Link className="mode-link" to={admin ? "/" : "/admin"}>{admin ? "Home" : "Manage"}</Link>
   );
 
   if (narrow) {
@@ -112,8 +115,26 @@ export function MenuBar({ me }: { me: Me }) {
             </DrawerHeaderTitle>
           </DrawerHeader>
           <DrawerBody>
-            <Nav me={me} onGo={() => setOpen(false)} />
-            <div className="sidebar-foot"><UserMenu me={me} /></div>
+            <nav aria-label="Main" className="nav">
+              {admin ? (
+                areas.map((a) => (
+                  <div key={a.id} className="nav-group">
+                    <p className="nav-label">{a.title}</p>
+                    <ul>
+                      {a.items.map((i) => (
+                        <li key={i.path}>
+                          <NavLink to={i.path} end={i.path === "/admin"} onClick={() => setOpen(false)}>{i.title}</NavLink>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))
+              ) : (
+                <div className="nav-group"><p className="nav-label">Dashboards</p><div className="nav-list"><DashboardLinks onGo={() => setOpen(false)} /></div></div>
+              )}
+              {mode && <div className="nav-group" onClick={() => setOpen(false)}>{mode}</div>}
+            </nav>
+            {me.kind !== "screen" && <div className="sidebar-foot"><UserMenu me={me} /></div>}
           </DrawerBody>
         </OverlayDrawer>
       </header>
@@ -121,13 +142,14 @@ export function MenuBar({ me }: { me: Me }) {
   }
 
   return (
-    <aside className="sidebar">
+    <header className="topbar wide">
       {home}
-      <Nav me={me} />
-      <div className="sidebar-foot">
+      <BarLinks areas={areas} current={current} admin={admin} />
+      <div className="bar-end">
+        {mode}
         <Bell />
-        <UserMenu me={me} />
+        {me.kind !== "screen" && <UserMenu me={me} />}
       </div>
-    </aside>
+    </header>
   );
 }
