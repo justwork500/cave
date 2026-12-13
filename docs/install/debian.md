@@ -115,18 +115,28 @@ The installer rebuilds the images and restarts CAVE. Your data, config, password
 
 ## Back up and restore
 
-There's no backup screen yet. To back up:
+There's no backup screen yet. The backup script saves everything CAVE needs into one private archive:
 
-1. Stop CAVE, then copy four things somewhere safe:
+1. From the `cave` folder, run:
 
    ```bash
-   docker compose down
-   sudo tar czf cave-backup.tgz data config secrets .env
-   docker compose up -d
+   deploy/backup.sh --to ~/cave-backups
    ```
 
-2. To restore, unpack those into a fresh `cave` folder and run `deploy/install.sh`. It keeps what it finds.
+   CAVE stops for a few seconds so the database is copied whole, then starts again, even if the copy fails. The archive (`cave-backup-<date>.tgz`, readable only by you) holds `data`, `config`, `secrets` and `.env`. Copy it off the machine as well.
 
+2. To restore on this or another machine, unpack it into a fresh `cave` folder and run the installer, which keeps what it finds:
+
+   ```bash
+   mkdir cave && cd cave
+   sudo tar xzf ~/cave-backups/cave-backup-<date>.tgz
+   # get the CAVE files into this folder (git clone into it, or copy them), then:
+   deploy/install.sh
+   ```
+
+3. Check it: sign in, and open the Audit log to see the history came across.
+
+To test a backup without touching the running system, unpack it into a scratch folder and check the database there: `sudo chown -R "$USER" . && python3 -c "import sqlite3; print(sqlite3.connect('data/cave.db').execute('pragma integrity_check').fetchone())"` should print `('ok',)`.
 The backup holds your passwords and tokens: keep it as private as the machine itself. `secrets/host_key` matters most: it encrypts the device passwords and keys CAVE saves. Without it, those must be entered again.
 
 ## Use your own certificate
