@@ -35,8 +35,11 @@ if [[ $STOP -eq 1 ]]; then
 fi
 
 umask 077
-as_root tar czf "$OUT" data config secrets .env
-as_root chown "$(id -u):$(id -g)" "$OUT"
-chmod 600 "$OUT"
+# The archive is created by this shell (umask 077, noclobber), never by tar running as root, so a pre-made
+# file or symlink at that path cannot be followed; it is owned by you from the start.
+[[ -e $OUT || -L $OUT ]] && die "$OUT already exists; not overwriting it"
+set -o noclobber
+as_root tar czf - data config secrets .env > "$OUT"
+set +o noclobber
 tar tzf "$OUT" | grep -q '^data/cave.db$' || die "the archive has no data/cave.db: it was not saved"
 say "Backup saved: $OUT ($(du -h "$OUT" | cut -f1))"
