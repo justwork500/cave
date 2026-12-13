@@ -24,11 +24,11 @@ describe("admin layout", () => {
                        sections: ["section:devices", "section:automations"] };
     mockApi({ "GET /me": operator, "GET /items": [], "GET /notifications": [], "GET /summary": { unavailable: 2 } });
     const { container } = renderWith(<AppRoutes />, "/admin");
-    const nav = await screen.findByRole("navigation", { name: "Main" });
+    const nav = await screen.findByRole("navigation", { name: "Areas" });
     expect(within(nav).getByRole("link", { name: "Devices" })).toBeInTheDocument();
     expect(within(nav).getByRole("link", { name: "Automations" })).toBeInTheDocument();
-    expect(within(nav).queryByRole("link", { name: "People" })).not.toBeInTheDocument();
-    expect(within(nav).queryByRole("link", { name: "Who can use what" })).not.toBeInTheDocument();
+    expect(within(nav).queryByRole("link", { name: "Access" })).not.toBeInTheDocument();
+    expect(within(nav).queryByRole("link", { name: "System" })).not.toBeInTheDocument();
     expect(await screen.findByText("2 devices not responding")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "View devices" })).toHaveAttribute("href", "/admin/devices?filter=unavailable");
     await expectAccessible(container);

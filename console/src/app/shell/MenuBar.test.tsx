@@ -18,7 +18,7 @@ function fakeLive() {
   };
 }
 
-function bar(me: object) {
+function bar(me: object, path = "/") {
   const live = fakeLive();
   const calls = mockApi({
     "GET /items": [{ id: "dashboard:home", kind: "dashboard", name: "Home", allowed: true },
@@ -31,34 +31,55 @@ function bar(me: object) {
     <LiveContext.Provider value={live.feed as never}>
       <MenuBar me={me as never} />
     </LiveContext.Provider>,
+    path,
   );
   return { ...view, live, calls };
 }
 
-describe("menu bar", () => {
+describe("top bar", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("has no admin link for a household member", async () => {  // Review Focus 3
+  it("has no Manage link or admin areas for a household member", async () => {  // Review Focus 3
     setNarrow(false);
     const { container } = bar(SAM);
     expect(await screen.findByRole("link", { name: "CAVE home" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Manage" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Overview" })).not.toBeInTheDocument();
-    expect(screen.queryByText("Set up")).not.toBeInTheDocument();
     await expectAccessible(container);
   });
 
-  it("shows the admin link when you have a console section", async () => {
+  it("hides the account menu on a wall tablet", async () => {
     setNarrow(false);
-    bar(ADMIN);
-    expect(await screen.findByRole("link", { name: "Overview" })).toHaveAttribute("href", "/admin");
-    expect(screen.getByRole("link", { name: "People" })).toHaveAttribute("href", "/admin/users");
+    bar({ ...SAM, kind: "screen", display_name: "Hall iPad" });
+    expect(await screen.findByRole("link", { name: "CAVE home" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Hall iPad" })).not.toBeInTheDocument();
   });
 
-  it("leaves out dashboards whose file was deleted", async () => {
+  it("shows dashboards in the Home app, with a Manage link for admins", async () => {
+    setNarrow(false);
+    bar(ADMIN);
+    expect(await screen.findByRole("link", { name: "Home" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Manage" })).toHaveAttribute("href", "/admin");
+    expect(screen.queryByRole("link", { name: "Devices" })).not.toBeInTheDocument();
+  });
+
+  it("shows the six areas and a Home link in the admin center", async () => {
+    setNarrow(false);
+    bar(ADMIN, "/admin/users");
+    const nav = await screen.findByRole("navigation", { name: "Areas" });
+    const names = Array.from(nav.querySelectorAll("a")).map((a) => a.textContent);
+    expect(names).toEqual(["Overview", "Devices", "Dashboards", "Automations", "Access", "System"]);
+    expect(screen.getByRole("link", { name: "Access" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Access" })).toHaveAttribute("href", "/admin/users");
+    expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
+  });
+
+  it("leaves out dashboards whose file was deleted, and marks restricted ones", async () => {
     setNarrow(false);
     bar(ADMIN);
     expect(await screen.findByRole("link", { name: "Home" })).toBeInTheDocument();
     expect(screen.queryByText("Gate")).not.toBeInTheDocument();
+    expect(screen.getByText("Lab")).toHaveAttribute("title", "You don't have access to this dashboard");
   });
 
   it("counts new notifications live", async () => {
@@ -70,13 +91,14 @@ describe("menu bar", () => {
     expect(bell).toBeInTheDocument();
   });
 
-  it("folds into one menu button on a phone", async () => {  // Review Focus 5
+  it("folds into one menu button on a phone, listing every area and page", async () => {  // Review Focus 5
     setNarrow(true);
-    bar(ADMIN);
+    bar(ADMIN, "/admin");
     const menu = await screen.findByRole("button", { name: "Menu" });
-    expect(screen.queryByRole("link", { name: "Overview" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "People" })).not.toBeInTheDocument();
     await userEvent.click(menu);
-    expect(await screen.findByRole("link", { name: "Overview" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "People" })).toHaveAttribute("href", "/admin/users");
+    expect(screen.getByRole("link", { name: "Test Center" })).toBeInTheDocument();
   });
 
   it("stops the live feed before signing out, so its closing socket can't redirect mid-sign-in", async () => {
