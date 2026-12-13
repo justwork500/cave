@@ -130,6 +130,13 @@ class ScriptService:
             (file, file, KEEP_RUNS),
         )
 
+    def last_outcomes(self) -> dict[str, str]:
+        """How each script's most recent run ended, by file name."""
+        rows = self.db.execute(
+            "SELECT script, outcome FROM script_runs WHERE id IN (SELECT MAX(id) FROM script_runs GROUP BY script)"
+        ).fetchall()
+        return {r["script"]: r["outcome"] for r in rows}
+
     def runs(self, file: str) -> list[dict[str, Any]]:
         rows = self.db.execute(
             "SELECT id, started_by, target, params, started_at, duration_ms, exit_code, outcome, log, result "

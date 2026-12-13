@@ -263,3 +263,11 @@ def test_engine_passes_source():
     asyncio.run(Engine(__import__("tests.engine_helpers", fromlist=["x"]).DictReader(), fx, lambda _: None,
                        lambda: __import__("datetime").datetime.now()).run(a.actions, {}, source="automation:z"))
     assert fx.calls == [("script", "scripts/x.py", None, {}, "automation:z")]
+
+
+def test_list_returns_last_outcome(app, users, monkeypatch):
+    setup(app, monkeypatch, "fails.py", FAILS)
+    admin = sign_in(lan_client(app), "admin", "pw-admin-1234", users.admin_totp)
+    assert admin.get("/api/v1/scripts").json()[0]["last_outcome"] is None
+    admin.post("/api/v1/scripts/fails.py/run", json={})
+    assert admin.get("/api/v1/scripts").json()[0]["last_outcome"] == "failed"
