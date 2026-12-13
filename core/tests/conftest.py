@@ -1,6 +1,6 @@
 from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pyotp
@@ -33,11 +33,37 @@ class Users:
     aud: User
 
 
+class Clock:
+    """The time sign-in codes are checked against. Each code asked of a StepTotp moves it on one step, because a code
+    can only be used once."""
+
+    def __init__(self) -> None:
+        self.at = datetime.now(UTC)
+
+    def __call__(self) -> datetime:
+        return self.at
+
+
+class StepTotp(pyotp.TOTP):
+    clock: Clock
+
+    def now(self) -> str:  # type: ignore[override]
+        self.clock.at += timedelta(seconds=self.interval)
+        return self.at(self.clock.at)
+
+
 @pytest.fixture
 def app(tmp_path: Path) -> Iterator[FastAPI]:
     a = create_app(Settings(db_path=tmp_path / "app.db", config_dir=tmp_path, local_ranges=["192.168.1.0/24"]))
+    a.state.clock = Clock()
     yield a
     a.state.db.close()
+
+
+def step_totp(app: FastAPI, uri: str) -> pyotp.TOTP:
+    totp = StepTotp(pyotp.parse_uri(uri).secret)
+    totp.clock = app.state.clock
+    return totp
 
 
 @pytest.fixture
@@ -47,14 +73,15 @@ def users(app: FastAPI) -> Users:
     op = create_user(db, "system", "op", "pw-op-1234", "operator")
     admin_uri, _ = setup_totp(db, admin.id)
     op_uri, _ = setup_totp(db, op.id)
-    for u, uri in ((admin, admin_uri), (op, op_uri)):  # prove each app once, as enrollment does
-        assert verify_second_factor(db, u.id, pyotp.parse_uri(uri).now())
+    admin_totp, op_totp = step_totp(app, admin_uri), step_totp(app, op_uri)
+    for u, totp in ((admin, admin_totp), (op, op_totp)):  # prove each app once, as enrollment does
+        assert verify_second_factor(db, u.id, totp.now(), app.state.clock())
     return Users(
         admin=admin,
-        admin_totp=pyotp.parse_uri(admin_uri),
+        admin_totp=admin_totp,
         sam=create_user(db, "system", "sam", "pw-sam-1234", "household"),
         op=op,
-        op_totp=pyotp.parse_uri(op_uri),
+        op_totp=op_totp,
         aud=create_user(db, "system", "aud", "pw-aud-1234", "auditor"),
     )
 

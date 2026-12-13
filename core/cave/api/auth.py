@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel
 
 from cave import audit
-from cave.api.deps import PENDING_COOKIE, SESSION_COOKIE, get_db, now
+from cave.api.deps import PENDING_COOKIE, SESSION_COOKIE, client_ip, get_db, now
 from cave.auth import sessions
 from cave.auth.users import (
     FAILED,
@@ -56,7 +56,7 @@ def _start_session(request: Request, response: Response, user: User) -> None:
 
 @router.post("/auth/login")
 def login(body: LoginBody, request: Request, response: Response) -> dict[str, bool]:
-    ip = request.client.host if request.client else ""
+    ip = str(client_ip(request))  # behind a trusted proxy, the person's address, not the proxy's
     try:
         user = check_password(get_db(request), body.username, body.password, ip, now())
     except LoginError as e:
@@ -80,9 +80,9 @@ def mfa(body: MfaBody, request: Request, response: Response) -> dict[str, bool]:
         pending.pop(pending_id, None)
         raise HTTPException(401, "Sign in again.")
     db = get_db(request)
-    if not verify_second_factor(db, entry.user_id, body.code):
+    if not verify_second_factor(db, entry.user_id, body.code, request.app.state.clock()):
         # each wrong code counts toward the password lockout, and a few of them end this sign-in
-        record_attempt(db, entry.username, request.client.host if request.client else "", now(), FAILED)
+        record_attempt(db, entry.username, str(client_ip(request)), now(), FAILED)
         entry.failures += 1
         if entry.failures >= MAX_MFA_FAILURES:
             pending.pop(pending_id, None)

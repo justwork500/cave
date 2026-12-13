@@ -5,7 +5,7 @@ from pathlib import Path
 
 from cave import audit
 from cave.access.evaluate import AccessDenied
-from cave.access.items import ensure_item
+from cave.access.items import ensure_item, remove_item
 from cave.access.model import Principal
 from cave.config.store import note_file, write_atomic
 from cave.config.yamlfile import ConfigError
@@ -71,11 +71,14 @@ class ScriptStore:
         if not p.is_admin and ((header and header.secrets) or (old and old.header.secrets)):
             raise AccessDenied(SECRETS_ADMIN_ONLY)
 
-    def save(self, file: str, text: str, p: Principal) -> LoadedScript:
+    def save(self, file: str, text: str, p: Principal, *, create: bool = False) -> LoadedScript:
+        """create=True refuses to replace a script that already has this name."""
         _check_name(file)
         header = parse_header(file, text)
         self._guard_secrets(p, file, header)
         path = self.dir / file
+        if create and path.exists():
+            raise FileExistsError(file)
         old_text = path.read_bytes().decode("utf-8", errors="replace") if path.exists() else None
         if old_text is not None and file not in self._loaded and not p.is_admin:
             raise AccessDenied("Only an Admin can overwrite a script that doesn't load.")
@@ -100,3 +103,4 @@ class ScriptStore:
         audit.record(self.db, f"{p.kind}:{p.id}", "config.delete", f"config:scripts/{file}", old_text)
         self._loaded.pop(file, None)
         self.errors.pop(f"scripts/{file}", None)
+        remove_item(self.db, f"{p.kind}:{p.id}", f"script:{file}")

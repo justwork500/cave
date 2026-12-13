@@ -73,7 +73,9 @@ async def test_center(body: TestRun, request: Request, p: Caller) -> dict[str, A
         doc = loaded.doc
     assert isinstance(doc, Automation | Sequence)
     db, ip, ranges = get_db(request), client_ip(request), net(request).local_ranges
-    item = get_item(db, item_id(body.kind, body.id))
+    # a draft is only text: its id may match something saved that you can't use, and that doesn't matter here,
+    # because every device it names is checked below
+    item = get_item(db, item_id(body.kind, body.id)) if body.yaml is None else None
     if item is not None and not evaluate(db, p, item, ip, ranges).allowed:
         raise HTTPException(403, "You don't have access to this.")
     deep = store.deep_refs(doc)

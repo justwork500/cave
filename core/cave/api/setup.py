@@ -134,7 +134,7 @@ def change_password(body: PasswordBody, request: Request, user: Annotated[User, 
     if session_id is None:
         raise HTTPException(403, "Change your password from a signed-in browser, not with an API token.")
     try:  # the sign-in check, lockout included, so a stolen session can't guess the password freely
-        check_password(db, user.username, body.current, request.client.host if request.client else "", now())
+        check_password(db, user.username, body.current, str(client_ip(request)), now())
     except LoginError as e:
         if e.locked:
             raise HTTPException(429, e.message) from e

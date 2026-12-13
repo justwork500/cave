@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 
 from cave import audit
 from cave.access.evaluate import evaluate
-from cave.access.items import get_assignments, get_item, list_items, set_assignments, upsert_item
+from cave.access.items import get_assignments, get_item, list_items, remove_item, set_assignments, upsert_item
 from cave.access.model import NetworkCond, OthersSee, Principal, Purpose, Status, TargetKind, Visibility
 from cave.api.deps import client_ip, current_principal, get_db, net
 from cave.auth import sessions, tokens
@@ -248,6 +248,28 @@ def _target_exists(db: Database, a: Assignment) -> bool:
         return a.id in _ROLES
     table = {"user": "users", "group": "user_groups", "screen": "screens"}[a.kind]
     return db.execute(f"SELECT 1 FROM {table} WHERE id=?", (a.id,)).fetchone() is not None
+
+
+@router.delete("/items/{item_id}", status_code=204)
+def delete_item(item_id: str, request: Request, p: Caller) -> None:
+    """Forget the access settings of something whose file is gone (for example one deleted from disk by hand)."""
+    _require(request, p, "section:users")
+    db = get_db(request)
+    item = get_item(db, item_id)
+    if item is None:
+        raise HTTPException(404, "No such item.")
+    if item.builtin or item.kind not in ("dashboard", "action"):
+        raise HTTPException(409, "Built-in settings can't be forgotten.")
+    kind, _, ident = item_id.partition(":")
+    config = request.app.state.config
+    still_there = (
+        request.app.state.scripts.get(ident) is not None if kind == "script"
+        else config.get(kind, ident) is not None
+    )
+    if still_there:
+        raise HTTPException(409, "That still exists. Delete it first.")
+    remove_item(db, _actor(p), item_id)
+    _access_changed(request)
 
 
 @router.get("/items/{item_id}/assignments")

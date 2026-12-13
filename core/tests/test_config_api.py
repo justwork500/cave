@@ -109,9 +109,14 @@ def test_items_mark_a_deleted_dashboard_as_missing(app, users):
     app.state.config.load_all()
     c = as_admin(app, users)
     assert {i["id"]: i for i in c.get("/api/v1/items").json()}["dashboard:gate"]["missing"] is False
-    assert c.delete("/api/v1/dashboards/gate").status_code == 204
+    (app.state.settings.config_dir / "dashboards" / "gate.yaml").unlink()  # deleted from the disk by hand
+    app.state.config.load_all()
     gate = {i["id"]: i for i in c.get("/api/v1/items").json()}["dashboard:gate"]
     assert gate["missing"] is True  # the item and its access settings stay, but menus skip it
+    put_file(app, "dashboard", "gate2", home.replace("Gate", "Gate 2"))
+    app.state.config.load_all()
+    assert c.delete("/api/v1/dashboards/gate2").status_code == 204  # deleted in the console: settings go with it
+    assert "dashboard:gate2" not in {i["id"] for i in c.get("/api/v1/items").json()}
 
 
 def test_save_guard_blocks_operator(app, users, garage):

@@ -162,3 +162,108 @@ def test_audit_entries_carry_readable_names(client, users):
     assert entry["target"] == f"user:{users.sam.id}" and entry["target_name"] == "sam"
     item = next(e for e in client.get("/api/v1/audit").json() if e["action"] == "user.create")
     assert item["actor_name"] is None  # "system" has no account
+
+
+# ---- round two: code reuse, lockout, drafts, forgotten access settings ----
+
+def test_an_authenticator_code_works_once(app, users):
+    from cave.auth.users import verify_second_factor
+
+    db, at = app.state.db, datetime.now(UTC) + timedelta(hours=2)
+    code = users.admin_totp.at(at)
+    assert verify_second_factor(db, users.admin.id, code, at)
+    assert not verify_second_factor(db, users.admin.id, code, at)  # the same code, even inside its window
+    assert not verify_second_factor(db, users.admin.id, users.admin_totp.at(at - timedelta(seconds=30)), at)  # older
+    assert verify_second_factor(db, users.admin.id, users.admin_totp.at(at + timedelta(seconds=30)), at)  # newer
+
+
+def test_a_stranger_cannot_lock_the_owner_out_from_another_address(app, users):
+    stranger = lan_client(app, "192.168.1.66")
+    for _ in range(7):
+        stranger.post("/api/v1/auth/login", json={"username": "sam", "password": "wrong"})
+    again = stranger.post("/api/v1/auth/login", json={"username": "sam", "password": "pw-sam-1234"})
+    assert again.status_code == 401 and "Too many" in again.json()["detail"]  # the stranger is stopped
+    sam = lan_client(app, "192.168.1.5").post("/api/v1/auth/login", json={"username": "sam", "password": "pw-sam-1234"})
+    assert sam.status_code == 200  # sam, at home, is not
+
+
+def test_guessing_from_many_addresses_still_locks_the_account(app, users):
+    for n in range(25):
+        lan_client(app, f"192.168.1.{100 + n}").post("/api/v1/auth/login", json={"username": "sam", "password": "x"})
+    sam = lan_client(app, "192.168.1.5").post("/api/v1/auth/login", json={"username": "sam", "password": "pw-sam-1234"})
+    assert sam.status_code == 401 and "Too many" in sam.json()["detail"]
+
+
+def test_one_address_trying_many_accounts_is_stopped(app, users):
+    c = lan_client(app, "192.168.1.77")
+    for n in range(25):
+        c.post("/api/v1/auth/login", json={"username": f"user{n}", "password": "x"})
+    r = c.post("/api/v1/auth/login", json={"username": "sam", "password": "pw-sam-1234"})
+    assert r.status_code == 401 and "Too many" in r.json()["detail"]
+
+
+DRAFT_AUTOMATION = """\
+automation:
+  id: kids-off
+  name: Draft
+  triggers:
+    - type: startup
+  actions:
+    - type: notify
+      message: hello
+"""
+
+
+def test_a_draft_may_reuse_the_id_of_something_you_cannot_use(app, users):
+    from tests.test_config_api import KIDS_AUTOMATION, put_file
+
+    put_file(app, "automation", "kids-off", KIDS_AUTOMATION)
+    app.state.config.load_all()
+    op = sign_in(lan_client(app), "op", "pw-op-1234", users.op_totp)
+    saved = op.post("/api/v1/test-center/run", json={"kind": "automation", "id": "kids-off"})
+    assert saved.status_code == 403  # the saved one is still off limits
+    draft = op.post("/api/v1/test-center/run", json={"kind": "automation", "id": "kids-off",
+                                                     "yaml": DRAFT_AUTOMATION})
+    assert draft.status_code == 200
+
+
+def test_deleting_content_forgets_its_access_settings(client, users):
+    from tests.test_config_api import KIDS_AUTOMATION
+
+    as_admin(client, users)
+    url = "/api/v1/automations/kids-off"
+    assert client.put(url + "?create=true", json={"yaml": KIDS_AUTOMATION}).status_code == 200
+    client.patch("/api/v1/items/automation:kids-off", json={"status": "disabled", "network": "local"})
+    client.put("/api/v1/items/automation:kids-off/assignments", json=[{"kind": "role", "id": "guest"}])
+    assert client.delete(url).status_code == 204
+    gone = next(e for e in client.get("/api/v1/audit").json() if e["action"] == "item.delete")
+    assert gone["target"] == "item:automation:kids-off"
+    assert gone["old"]["status"] == "disabled" and gone["old"]["assignments"] == [["role", "guest"]]
+    assert client.put(url + "?create=true", json={"yaml": KIDS_AUTOMATION}).status_code == 200  # same name again
+    item = next(i for i in client.get("/api/v1/items").json() if i["id"] == "automation:kids-off")
+    assert item["status"] == "enabled" and item["network"] == "anywhere"
+    assert client.get("/api/v1/items/automation:kids-off/assignments").json() == []
+
+
+def test_forgetting_an_item_whose_file_is_gone(app, client, users):
+    from tests.test_config_api import KIDS_AUTOMATION, put_file
+
+    as_admin(client, users)
+    put_file(app, "automation", "kids-off", KIDS_AUTOMATION)
+    app.state.config.load_all()
+    assert client.delete("/api/v1/items/automation:kids-off").status_code == 409  # it still exists
+    (app.state.settings.config_dir / "automations" / "kids-off.yaml").unlink()
+    app.state.config.load_all()
+    assert client.delete("/api/v1/items/automation:kids-off").status_code == 204
+    assert client.delete("/api/v1/items/automation:kids-off").status_code == 404
+    assert client.delete("/api/v1/items/section:users").status_code == 409  # built-ins stay
+
+
+def test_creating_a_script_never_replaces_one(client, users):
+    as_admin(client, users)
+    text = "# cave:\n#   name: Hello\nprint('{}')\n"
+    assert client.put("/api/v1/scripts/hello.py?create=true", json={"text": text}).status_code == 200
+    again = client.put("/api/v1/scripts/hello.py?create=true", json={"text": text.replace("Hello", "Other")})
+    assert again.status_code == 409
+    assert client.get("/api/v1/scripts/hello.py").json()["name"] == "Hello"  # untouched
+    assert client.put("/api/v1/scripts/hello.py", json={"text": text.replace("Hello", "Renamed")}).status_code == 200
