@@ -157,6 +157,22 @@ def verify_second_factor(db: Database, user_id: str, code: str) -> bool:
     return cur.rowcount == 1
 
 
+def reset_password(db: Database, actor: str, username: str, new_password: str) -> User:
+    """Set a new password without the old one (for someone locked out; run on the machine itself). Signs the user
+    out everywhere and clears their sign-in lockout. The password itself is never written to the audit log."""
+    row = db.execute("SELECT id FROM users WHERE username=?", (username,)).fetchone()
+    if row is None:
+        raise KeyError(username)
+    with db.transaction() as conn:
+        conn.execute("UPDATE users SET password_hash=? WHERE id=?", (hash_password(new_password), row["id"]))
+        conn.execute("DELETE FROM sessions WHERE user_id=?", (row["id"],))
+        conn.execute("DELETE FROM login_attempts WHERE username=?", (username,))
+    audit.record(db, actor, "user.password_reset", f"user:{row['id']}")
+    user = get_user(db, row["id"])
+    assert user is not None
+    return user
+
+
 class LastAdminError(Exception):
     pass
 
@@ -174,14 +190,15 @@ def update_user(
     role: Role | None = None,
     enabled: bool | None = None,
     expires_at: datetime | None = None,
+    clear_expiry: bool = False,
 ) -> User:
-    """Change a user. Refuses to leave CAVE without an enabled Admin."""
+    """Change a user. Refuses to leave CAVE without an enabled Admin. clear_expiry removes the account's expiry."""
     old = get_user(db, user_id)
     if old is None:
         raise KeyError(user_id)
     new_role = role or old.role
     new_enabled = old.enabled if enabled is None else enabled
-    new_expiry = expires_at or old.expires_at  # shortcut: no way to clear an expiry yet; add when the UI needs it
+    new_expiry = None if clear_expiry else (expires_at or old.expires_at)
     with db.transaction() as conn:
         at = datetime.now(UTC)
         still_admin = new_role == "admin" and new_enabled and (new_expiry is None or new_expiry > at)

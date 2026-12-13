@@ -129,6 +129,16 @@ There's no backup screen yet. To back up:
 
 The backup holds your passwords and tokens: keep it as private as the machine itself. `secrets/host_key` matters most: it encrypts the device passwords and keys CAVE saves. Without it, those must be entered again.
 
+## If you're locked out
+
+An Admin can set a new password for anyone in the console. If nobody can sign in, set one from the server. You are asked for the new password twice, and it is never printed or logged:
+
+```bash
+docker compose exec -it cave python -m cave reset-password USERNAME --data /data
+```
+
+The user is signed out everywhere and any sign-in lockout is cleared. Their authenticator app stays as it is. The change is recorded in the audit log as made from the server.
+
 ## Use your own certificate
 
 Browsers warn about CAVE's own certificate. Some tablets won't keep a screen key without a trusted one (see [tablets](tablets.md)). To use a certificate for a real domain, choose one of these:
