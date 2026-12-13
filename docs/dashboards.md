@@ -30,4 +30,4 @@ The builder keeps every setting it doesn't show, but it rewrites the file, so co
 
 The Add list shows only what you can use, and needs the matching section: without access to Scripts, there's no Scripts heading. A tile you can't use stays locked. If a dashboard holds something you can't use, only an Admin can save changes to it.
 
-Closing or reloading the tab with unsaved changes asks first. Moving to another page in the console doesn't, so save before you leave.
+Closing or reloading the tab, or moving to another page, with unsaved changes asks first. The automation and script editors do the same.

@@ -2,11 +2,12 @@ import {
   Badge, Button, Checkbox, Field, Input, MessageBar, MessageBarBody, Select,
 } from "@fluentui/react-components";
 import { PlayRegular } from "@fluentui/react-icons";
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { api, message } from "../api/client";
 import { YamlEditor } from "../editor/YamlEditor";
+import { useLeaveGuard } from "./LeaveGuard";
 import { DataTable, ErrorBar, Page, when } from "./Page";
 
 interface Param {
@@ -43,6 +44,7 @@ interface Listed {
   name: string;
   language: Script["language"];
   allowed: boolean;
+  last_outcome: string | null;
 }
 
 const runs = (file: string) => api.get<Run[]>(`/scripts/${encodeURIComponent(file)}/runs`);
@@ -54,10 +56,7 @@ export function Scripts() {
     queryFn: () => api.get<Listed[]>("/scripts"),
   });
   const rows = list.data ?? [];
-  const last = useQueries({
-    queries: rows.map((s) => ({ queryKey: ["script-runs", s.file], queryFn: () => runs(s.file).catch(() => []) })),
-  });
-  const outcome = (file: string) => last[rows.findIndex((r) => r.file === file)]?.data?.[0]?.outcome ?? "";
+  const outcome = (file: string) => rows.find((r) => r.file === file)?.last_outcome ?? "";
   return (
     <Page title="Scripts">
       <ErrorBar error={list.error} />
@@ -88,7 +87,10 @@ function TestRun({ script }: { script: Script }) {
   const [values, setValues] = useState<Record<string, unknown>>(() => initial(script.header.params));
   const run = useMutation({
     mutationFn: () => api.post<{ result: unknown }>(`/scripts/${encodeURIComponent(script.file)}/run`, { params: values }),
-    onSettled: () => void client.invalidateQueries({ queryKey: ["script-runs", script.file] }),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: ["script-runs", script.file] });
+      void client.invalidateQueries({ queryKey: ["scripts"] });
+    },
   });
   const set = (k: string, v: unknown) => setValues({ ...values, [k]: v });
   return (
@@ -152,6 +154,7 @@ export function ScriptEditor() {
   const script = useQuery({ queryKey: ["script", file], queryFn: () => api.get<Script>(`/scripts/${encodeURIComponent(file)}`) });
   const log = useQuery({ queryKey: ["script-runs", file], queryFn: () => runs(file) });
   const [text, setText] = useState<string>();
+  const guard = useLeaveGuard(text !== undefined && text !== script.data?.text);
   const save = useMutation({
     mutationFn: () => api.put<Script>(`/scripts/${encodeURIComponent(file)}`, { text }),
     onSuccess: (s) => {
@@ -170,6 +173,7 @@ export function ScriptEditor() {
         </Button>
       }
     >
+      {guard.dialog}
       <ErrorBar error={script.error ?? save.error} />
       {s && (
         <>

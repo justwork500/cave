@@ -32,7 +32,7 @@ CAVE v1 controls a house locally from one Docker host, with no vendor cloud requ
 - Sign-in (local accounts, optional SSO), 5 roles with per-user on/off toggles, audit log, backups
 - Debian 13 minimal install, via Docker Compose or native .deb packages, on amd64 and arm64
 
-**Out of scope for v1** (unlike Home Assistant and Gladys)
+**Out of scope for v1**
 
 - Add-on store or OS image (CAVE installs on Debian minimal, with or without Docker)
 - Voice assistant and local LLM
@@ -208,7 +208,7 @@ Recommendation: Python 3.13 (asyncio) for the core and integrations, TypeScript 
 | Core runtime | Python 3.13, asyncio, uvloop |
 | API | FastAPI (REST + OpenAPI 3.1), native WebSocket endpoint |
 | Validation | Pydantic v2 models; JSON Schema exported for YAML files |
-| Templates | Jinja2 in sandboxed mode (familiar to Home Assistant users) |
+| Templates | Jinja2 in sandboxed mode (a widely known syntax) |
 | Storage | SQLite (WAL) by default; PostgreSQL optional for large installs |
 | History | Same database, 10-day raw retention, 5-minute rollups kept 1 year |
 | Message bus | In-process async event bus; Mosquitto MQTT broker as a sidecar for Zigbee2MQTT and external devices |
@@ -899,7 +899,7 @@ Nine decisions should be settled as ADRs in Phase 0; the first two block Phase 1
 | # | Decision | Options | Recommendation |
 | --- | --- | --- | --- |
 | 1 | Project license | Apache-2.0 · MIT · GPL-3.0 | Apache-2.0; get a license opinion on running GPL libraries (python-kasa) in a separate process, or write a clean-room Kasa/Tapo client |
-| 2 | Integration isolation | In-process (like Home Assistant) · integration hosts over JSON-RPC | Integration hosts; it's the main architectural difference from Home Assistant |
+| 2 | Integration isolation | In-process · integration hosts over JSON-RPC | Integration hosts, so a failing integration can't take the house down |
 | 3 | Template language | Jinja2 sandbox · CEL · none | Jinja2 sandbox for familiarity; expose only a curated function set |
 | 4 | Zigbee approach | Zigbee2MQTT only · native zigpy too | Zigbee2MQTT only for v1 |
 | 5 | History storage | SQLite / PostgreSQL only · add InfluxDB or TimescaleDB | SQLite / PostgreSQL in v1; InfluxDB export as a later integration |
@@ -911,15 +911,12 @@ Nine decisions should be settled as ADRs in Phase 0; the first two block Phase 1
 ## Sources
 
 - [Getting Started with the Official UniFi API — Ubiquiti Help Center](https://help.ui.com/hc/en-us/articles/30076656117655)
-- [EcoFlow integration — Gladys Assistant docs](https://gladysassistant.com/docs/integrations/external/ecoflow/)
 - [ThinQ Connect Personal Access Token — LG ThinQ Developer](https://thinq.developer.lge.com/en/cloud/docs/thinq-connect/PAT-en)
 - [Enphase IQ Gateway — evcc docs](https://docs.evcc.io/en/meters/enphase-iq-gateway)
 - [python-kasa — GitHub](https://github.com/python-kasa/python-kasa) and its [LICENSE](https://raw.githubusercontent.com/python-kasa/python-kasa/master/LICENSE)
-- [The Matter upgrade you've been waiting for — Home Assistant blog, June 2026](https://home-assistant.io/blog/2026/06/23/the-matter-upgrade-youve-been-waiting-for)
 - [Debian 13 "trixie" release information](https://www.debian.org/releases/trixie/)
 - [Install Docker Engine on Debian — Docker docs](https://docs.docker.com/engine/install/debian/)
 - [Install PowerShell on Debian — Microsoft Learn](https://learn.microsoft.com/en-us/powershell/scripting/install/install-debian)
 - [Authelia — GitHub](https://github.com/authelia/authelia) · [authentik — GitHub](https://github.com/goauthentik/authentik)
-- Reference products: [Gladys Assistant](https://gladysassistant.com/) · [Home Assistant](https://www.home-assistant.io/)
 
 Protocol details for the remaining integrations (ports, auth flows, library names) are approximate and should be confirmed on each integration's docs page in Phase 0.

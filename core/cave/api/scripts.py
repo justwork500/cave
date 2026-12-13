@@ -53,11 +53,13 @@ def _out(s: LoadedScript) -> dict[str, Any]:
 def list_scripts(request: Request, p: Caller) -> list[dict[str, Any]]:
     _require(request, p, "section:scripts")
     db, ip, ranges = get_db(request), client_ip(request), net(request).local_ranges
+    last = request.app.state.script_service.last_outcomes()
     out = []
     for s in scripts(request).list():
         if get_item(db, f"script:{s.file}") is not None:
             allowed = can_run_script(db, p, s.file, ip, ranges)
             out.append({"file": s.file, "name": s.header.name, "language": s.language, "allowed": allowed,
+                        "last_outcome": last.get(s.file),
                         "runnable": all(q.default is not None for q in s.header.params.values())})
     return out
 

@@ -1,23 +1,30 @@
-import type { ReactNode } from "react";
+import { Spinner } from "@fluentui/react-components";
+import { type ComponentType, type ReactNode, Suspense, lazy } from "react";
 import { Outlet, useOutletContext } from "react-router";
 import type { Me } from "../api/types";
 import { NoAccess } from "../pages/NoAccess";
-import { Access } from "./Access";
-import { AutomationEditor, Automations } from "./Automations";
-import { Certificate } from "./Certificate";
-import { ConfigErrors } from "./ConfigErrors";
-import { DashboardEditor, Dashboards } from "./Dashboards";
-import { Audit, SignIns } from "./Logs";
-import { Devices } from "./Devices";
-import { Groups } from "./Groups";
-import { Home } from "./Home";
-import { Networks } from "./Networks";
-import { Page } from "./Page";
-import { ScriptEditor, Scripts } from "./Scripts";
-import { Screens } from "./Screens";
-import { TestCenter } from "./TestCenter";
-import { Tokens } from "./Tokens";
-import { Users } from "./Users";
+
+/** Admin pages load on demand, so wall tablets and household members never download them. */
+function page<K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) {
+  return lazy(async () => ({ default: (await load())[name] }));
+}
+const Access = page(() => import("./Access"), "Access");
+const AutomationEditor = page(() => import("./Automations"), "AutomationEditor");
+const Automations = page(() => import("./Automations"), "Automations");
+const DashboardEditor = page(() => import("./Dashboards"), "DashboardEditor");
+const Dashboards = page(() => import("./Dashboards"), "Dashboards");
+const Audit = page(() => import("./Logs"), "Audit");
+const SignIns = page(() => import("./Logs"), "SignIns");
+const Devices = page(() => import("./Devices"), "Devices");
+const Groups = page(() => import("./Groups"), "Groups");
+const Home = page(() => import("./Home"), "Home");
+const ScriptEditor = page(() => import("./Scripts"), "ScriptEditor");
+const Scripts = page(() => import("./Scripts"), "Scripts");
+const Screens = page(() => import("./Screens"), "Screens");
+const System = page(() => import("./System"), "System");
+const TestCenter = page(() => import("./TestCenter"), "TestCenter");
+const Tokens = page(() => import("./Tokens"), "Tokens");
+const Users = page(() => import("./Users"), "Users");
 
 /** Every admin page, the section it needs, and what it shows. null means any console section. */
 export const ADMIN_PAGES: { path: string; title: string; section: string | null; element: ReactNode; inNav?: false }[] = [
@@ -45,16 +52,6 @@ export const ADMIN_PAGES: { path: string; title: string; section: string | null;
   { path: "signins", title: "Sign-in log", section: "section:signin_log", element: <SignIns /> },
 ];
 
-function System() {
-  return (
-    <Page title="Network and certificate">
-      <Networks />
-      <Certificate />
-      <ConfigErrors />
-    </Page>
-  );
-}
-
 export const useMe = () => useOutletContext<Me>();
 
 export function Guard({ section, children }: { section: string | null; children: ReactNode }) {
@@ -66,5 +63,9 @@ export function Guard({ section, children }: { section: string | null; children:
 export function AdminLayout() {
   const me = useMe();
   if (me.sections.length === 0) return <NoAccess />;
-  return <Outlet context={me} />;  // the sidebar (MenuBar) lists these pages, from app/nav.ts
+  return (
+    <Suspense fallback={<Spinner label="Loading…" />}>
+      <Outlet context={me} />
+    </Suspense>
+  );  // the sidebar (MenuBar) lists these pages, from app/nav.ts
 }
