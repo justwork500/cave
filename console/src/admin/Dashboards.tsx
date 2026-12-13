@@ -2,7 +2,7 @@ import {
   Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Input, Tab, TabList,
 } from "@fluentui/react-components";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api } from "../api/client";
 import type { DashboardView, Listed } from "../api/types";
@@ -12,6 +12,7 @@ import { dashboardPath } from "../app/nav";
 import { load, save as savePref } from "../app/prefs";
 import { Builder } from "./builder/Builder";
 import { type Draft, hasComments, parseDraft, writeDraft } from "./builder/model";
+import { useLeaveGuard } from "./LeaveGuard";
 import { DataTable, DeleteButton, ErrorBar, Page } from "./Page";
 
 /** "Garage tablet" → "garage_tablet": the file name the server accepts. */
@@ -99,6 +100,7 @@ export function DashboardEditor() {
   const reason = parsed && "reason" in parsed ? parsed.reason : undefined;
   const shown = draft && mode !== "yaml" ? "visual" : "yaml";
   const unsaved = text !== undefined && text !== doc.data?.yaml;
+  const guard = useLeaveGuard(unsaved);
   const preview = useQuery({
     queryKey: ["dashboards", slug, "view"],
     queryFn: () => api.get<DashboardView>(`/dashboards/${encodeURIComponent(slug)}/view`),
@@ -119,16 +121,10 @@ export function DashboardEditor() {
       client.removeQueries({ queryKey: ["dashboards", slug] });
       if (load("defaultDashboard") === `dashboard:${slug}`) savePref("defaultDashboard", "");
       await client.invalidateQueries({ queryKey: ["dashboards"] });
+      guard.allow();
       navigate("/admin/dashboards");
     },
   });
-  useEffect(() => {
-    if (!unsaved) return undefined;
-    // shortcut: BrowserRouter has no in-app blocker, move to a data router to warn between pages
-    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", ask);
-    return () => window.removeEventListener("beforeunload", ask);
-  }, [unsaved]);
 
   const change = (next: Draft) => {
     if (hasComments(yaml)) setWaiting(next);
@@ -171,6 +167,7 @@ export function DashboardEditor() {
           </section>
         </div>
       )}
+      {guard.dialog}
       <Dialog open={waiting !== undefined} onOpenChange={(_, d) => !d.open && setWaiting(undefined)}>
         <DialogSurface>
           <DialogBody>

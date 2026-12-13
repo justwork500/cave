@@ -29,4 +29,4 @@ All three must pass. CI runs the same commands.
 3. Every access decision goes through `cave.access.evaluate`. Never check permissions only in the UI.
 4. Architecture changes need an ADR in `docs/adr/` before code.
 5. Commit messages follow Conventional Commits (`feat:`, `fix:`, `docs:`, …).
-6. No Home Assistant code, branding or trade dress. Open protocols are fine.
+6. No code, branding or trade dress copied from other projects. Open protocols are fine.
