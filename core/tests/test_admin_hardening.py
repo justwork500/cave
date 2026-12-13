@@ -127,3 +127,38 @@ def test_reset_password_command_rejects_a_short_password_and_an_unknown_user(tmp
     db = Database.open(tmp_path / "cave.db")
     assert check_password(db, "owner", "old-password-123", "127.0.0.1", datetime.now(UTC)).username == "owner"
     db.close()
+
+
+def test_api_description_is_not_public(client):
+    for path in ("/docs", "/redoc", "/openapi.json"):  # the console's own page may answer; the API description may not
+        r = client.get(path)
+        assert "swagger" not in r.text.lower() and "openapi" not in r.text.lower()
+        assert "application/json" not in r.headers.get("content-type", "")
+
+
+def test_every_response_carries_hsts_and_no_framing(client):
+    for path in ("/api/v1/health", "/api/v1/me", "/"):
+        h = client.get(path).headers
+        assert h["strict-transport-security"].startswith("max-age=")
+        assert h["x-frame-options"] == "DENY"
+        assert h["x-content-type-options"] == "nosniff"
+
+
+def test_assignments_must_name_something_that_exists(client, users):
+    as_admin(client, users)
+    url = "/api/v1/items/dashboard:home/assignments"
+    for bad in ({"kind": "user", "id": "0" * 32}, {"kind": "group", "id": "nope"}, {"kind": "role", "id": "boss"},
+                {"kind": "screen", "id": "nope"}):
+        assert client.put(url, json=[bad]).status_code == 422
+    good = [{"kind": "user", "id": users.sam.id}, {"kind": "role", "id": "household"}]
+    assert client.put(url, json=good).status_code == 200
+
+
+def test_audit_entries_carry_readable_names(client, users):
+    as_admin(client, users)
+    client.patch(f"/api/v1/users/{users.sam.id}", json={"display_name": "Sam J"})
+    entry = next(e for e in client.get("/api/v1/audit").json() if e["action"] == "user.update")
+    assert entry["actor"] == f"user:{users.admin.id}" and entry["actor_name"] == "admin"
+    assert entry["target"] == f"user:{users.sam.id}" and entry["target_name"] == "sam"
+    item = next(e for e in client.get("/api/v1/audit").json() if e["action"] == "user.create")
+    assert item["actor_name"] is None  # "system" has no account

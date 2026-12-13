@@ -15,6 +15,7 @@ from cave.access.model import NetworkCond, OthersSee, Principal, Purpose, Status
 from cave.api.deps import client_ip, current_principal, get_db, net
 from cave.auth import sessions, tokens
 from cave.auth.users import LastAdminError, Role, User, create_user, get_user, list_users, update_user
+from cave.db import Database
 from cave.state import EventBus
 
 router = APIRouter(prefix="/api/v1")
@@ -239,6 +240,16 @@ def patch_item(item_id: str, body: ItemPatch, request: Request, p: Caller) -> di
     return asdict(updated)
 
 
+_ROLES = ("admin", "operator", "household", "guest", "auditor")
+
+
+def _target_exists(db: Database, a: Assignment) -> bool:
+    if a.kind == "role":
+        return a.id in _ROLES
+    table = {"user": "users", "group": "user_groups", "screen": "screens"}[a.kind]
+    return db.execute(f"SELECT 1 FROM {table} WHERE id=?", (a.id,)).fetchone() is not None
+
+
 @router.get("/items/{item_id}/assignments")
 def get_item_assignments(item_id: str, request: Request, p: Caller) -> list[dict[str, str]]:
     _require(request, p, "section:users")
@@ -253,6 +264,9 @@ def put_item_assignments(
     db = get_db(request)
     if get_item(db, item_id) is None:
         raise HTTPException(404, "No such item.")
+    for a in body:
+        if not _target_exists(db, a):
+            raise HTTPException(422, f"There is no {a.kind} called {a.id!r}.")
     set_assignments(db, _actor(p), item_id, [(a.kind, a.id) for a in body])
     _access_changed(request)
     return [{"kind": k, "id": t} for k, t in get_assignments(db, item_id)]

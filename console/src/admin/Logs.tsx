@@ -5,8 +5,10 @@ import { DataTable, ErrorBar, Page, when } from "./Page";
 interface AuditEntry {
   time: string;
   actor: string;
+  actor_name?: string | null;
   action: string;
   target: string | null;
+  target_name?: string | null;
   old: unknown;
   new: unknown;
 }
@@ -17,6 +19,9 @@ interface SignIn {
   result: string;
   ip: string;
 }
+
+/** A person or group by name, with the id still there to tell apart two with the same name. */
+const who = (ref: string | null, name?: string | null) => (!ref ? "" : name ? `${name} (${ref})` : ref);
 
 const show = (v: unknown) => (v === null || v === undefined ? "" : JSON.stringify(v, null, 1));
 
@@ -30,12 +35,12 @@ export function Audit() {
         label="Audit log"
         rows={log.data ?? []}
         rowKey={(e) => `${e.time}|${e.action}|${e.target ?? ""}|${e.actor}`}
-        search={(e) => `${e.actor} ${e.action} ${e.target ?? ""}`}
+        search={(e) => `${who(e.actor, e.actor_name)} ${e.action} ${who(e.target, e.target_name)}`}
         columns={[
           { label: "When", sort: (e) => e.time, render: (e) => when(e.time) },
-          { label: "Who", sort: (e) => e.actor, render: (e) => e.actor },
+          { label: "Who", sort: (e) => e.actor, render: (e) => who(e.actor, e.actor_name) },
           { label: "What", sort: (e) => e.action, render: (e) => e.action },
-          { label: "On", render: (e) => e.target },
+          { label: "On", render: (e) => who(e.target, e.target_name) },
           { label: "Before", render: (e) => <pre className="value">{show(e.old)}</pre> },
           { label: "After", render: (e) => <pre className="value">{show(e.new)}</pre> },
         ]}
