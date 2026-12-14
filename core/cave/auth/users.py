@@ -272,3 +272,31 @@ def update_user(
         {f: str(getattr(old, f)) for f in fields}, {f: str(getattr(new, f)) for f in fields},
     )
     return new
+
+
+def delete_user(db: Database, actor: str, user_id: str) -> User:
+    """Remove a user, their sessions, group memberships, tokens and notifications. Refuses to remove the last
+    enabled Admin. Access they held directly is removed too, and each loss is audited like any access change."""
+    old = get_user(db, user_id)
+    if old is None:
+        raise KeyError(user_id)
+    at = datetime.now(UTC)
+    with db.transaction() as conn:
+        if old.role == "admin" and is_active(old, at):
+            others = conn.execute(
+                "SELECT count(*) FROM users WHERE role='admin' AND enabled=1 AND id<>? "
+                "AND (expires_at IS NULL OR expires_at>?)",
+                (user_id, at.isoformat()),
+            ).fetchone()[0]
+            if others == 0:
+                raise LastAdminError("CAVE needs at least one enabled Admin.")
+        held = conn.execute(
+            "SELECT item_id FROM assignments WHERE target_kind='user' AND target_id=? ORDER BY item_id", (user_id,)
+        ).fetchall()
+        conn.execute("DELETE FROM assignments WHERE target_kind='user' AND target_id=?", (user_id,))
+        conn.execute("DELETE FROM users WHERE id=?", (user_id,))
+    for r in held:
+        audit.record(db, actor, "item.assignments", f"item:{r['item_id']}", [["user", user_id]], [])
+    fields = ("username", "display_name", "role", "enabled", "expires_at")
+    audit.record(db, actor, "user.delete", f"user:{user_id}", {f: str(getattr(old, f)) for f in fields}, None)
+    return old
