@@ -48,9 +48,10 @@ Implements [the admin center design](../specs/2026-12-13-admin-center-design.md)
 
 ## Stage 8: Overview and docs
 
-- [ ] Overview: needs-you panel and counts first; the setup checklist collapses when done.
-- [ ] Update `docs/console.md` and README screenshots; no mention of other products.
-- [ ] Optional: History tab if the core can supply it cheaply.
+- [x] Overview: a status strip (broker, devices responding, failed runs) first; the setup checklist collapses when done.
+- [x] Update `docs/console.md`; no mention of other products.
+- [ ] README screenshots (none are in the README today).
+- [ ] Optional: History tab if the core can supply it cheaply (not done: it needs a per-device history endpoint the core doesn't have).
 
 ## Verification, every stage
 

@@ -1,8 +1,12 @@
+import { Button } from "@fluentui/react-components";
 import { CheckmarkRegular } from "@fluentui/react-icons";
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link } from "react-router";
 import { api } from "../api/client";
+import { load, save } from "../app/prefs";
 import type { EntityView, Listed, Notification, Summary } from "../api/types";
+import { isFull } from "../cards/entity";
 import { useMe } from "./AdminLayout";
 import { ErrorBar, Page, when } from "./Page";
 import type { Screen } from "./Screens";
@@ -70,11 +74,29 @@ export function Home() {
       to: "/admin/automations/new", link: "New automation", text: "The Test Center runs it with pretend values." },
   ];
   const done = steps.filter((x) => x.done).length;
+  const [setupOpen, setSetupOpen] = useState(load("overview.setup") === "open");
+  const finished = done === steps.length;
+  const toggleSetup = () => {
+    save("overview.setup", setupOpen ? "closed" : "open");
+    setSetupOpen(!setupOpen);
+  };
+  const responding = states.data ? `${states.data.filter((e) => isFull(e) && e.state !== "unavailable").length} of ${states.data.length}` : "";
+  const mqtt = s.mqtt && s.mqtt.status !== "disabled" ? s.mqtt.status : null;
 
   return (
     <Page title="Overview" lead={deviceCount ? `${plural(deviceCount, "device", "devices")} in ${
       plural(areas.data?.length ?? 0, "room", "rooms")}` : "Nothing is connected yet"}>
       <ErrorBar error={summary.error ?? states.error} />
+      <section className="status-strip" aria-label="Status">
+        {mqtt && (
+          <div className={mqtt === "connected" ? undefined : "bad"}>
+            <span>MQTT broker</span>
+            <b>{mqtt.charAt(0).toUpperCase() + mqtt.slice(1).replaceAll("_", " ")}</b>
+          </div>
+        )}
+        <div className={s.unavailable ? "bad" : undefined}><span>Devices responding</span><b>{responding}</b></div>
+        <div className={s.failures_24h ? "bad" : undefined}><span>Failed runs today</span><b>{s.failures_24h ?? 0}</b></div>
+      </section>
       <div className="counts">
         <Link to="/admin/devices"><span>Devices</span><b>{deviceCount}</b></Link>
         <Link to="/admin/devices"><span>Rooms</span><b>{areas.data?.length ?? 0}</b></Link>
@@ -119,11 +141,22 @@ export function Home() {
         </section>
         </div>
         <section className="panel" aria-labelledby="setup">
-          <header><h2 id="setup">Set up your home</h2><span className="count num">{done} of {steps.length} done</span></header>
-          <div className="setup-progress" aria-hidden="true">
-            <div className="track"><div className="fill" style={{ width: `${(done / steps.length) * 100}%` }} /></div>
-          </div>
-          <ol className="steps">
+          <header>
+            <h2 id="setup">{finished ? "Setup complete" : "Set up your home"}</h2>
+            <span className="count num">{done} of {steps.length} done</span>
+          </header>
+          {finished && (
+            <p className="row start">
+              <span className="muted">Every setup step is done.</span>
+              <Button size="small" appearance="subtle" onClick={toggleSetup}>{setupOpen ? "Hide steps" : "Show steps"}</Button>
+            </p>
+          )}
+          {(!finished || setupOpen) && (
+            <>
+              <div className="setup-progress" aria-hidden="true">
+                <div className="track"><div className="fill" style={{ width: `${(done / steps.length) * 100}%` }} /></div>
+              </div>
+              <ol className="steps" aria-label="Setup steps">
             {steps.map((x) => (
               <li key={x.title} className={x.done ? "done" : undefined}>
                 <span className="tick" role="img" aria-label={x.done ? "Done" : "To do"}>{x.done && <CheckmarkRegular />}</span>
@@ -139,7 +172,9 @@ export function Home() {
                 </div>
               </li>
             ))}
-          </ol>
+              </ol>
+            </>
+          )}
         </section>
       </div>
     </Page>

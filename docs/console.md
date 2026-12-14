@@ -3,7 +3,7 @@
 The console is the web app CAVE serves at its own address (for example `https://cave.local:8443`). It has two parts:
 
 - **Dashboards**: what everyone in the house uses.
-- **The admin console**: only for people who have at least one console section.
+- **The admin center**: only for people who have at least one console section.
 
 Every decision about what you can see or use is made by the server. The console only shows what the server sends.
 
@@ -42,27 +42,32 @@ Something you can't use shows as **locked**: a striped tile with a lock and the 
 
 ## The admin console
 
-The **Admin console** link only appears if you have a console section. The left-hand list shows only your sections. If you type the address of a page you can't use, you see "You don't have access to this", and the server refuses the request anyway.
+The **Manage** link in the top bar only appears if you have a console section. The top bar shows six areas, and only the ones your sections cover. Each area has its own menu of pages down the left. **Home** takes you back to your dashboards. If you type the address of a page you can't use, you see "You don't have access to this", and the server refuses the request anyway.
 
-- **Home** shows what needs attention: MQTT status, devices not responding, automation failures in the last day, and screens waiting for approval. Each one opens the list that explains it.
-- **Devices** lists every device with its room and state. Use **Edit** to rename a device or move it to a room. Rooms are added and deleted at the bottom of the page. A device you can't control shows as a locked row and can't be edited.
-- **Users** creates people and changes their role, turns accounts on or off, and sets an expiry date. CAVE won't let you disable or demote the last Admin, and says so.
-- **Groups** holds sets of people, so you can share something with a group in one step.
-- **Screens** adds wall tablets. **Add screen** shows an enrollment link and its QR code, valid for 10 minutes. Open it on the tablet. Approve the screen only when its fingerprint matches the one the tablet shows: tick "They match" to approve. **Revoke** signs a screen out for good.
-- **Access** has one row for each dashboard, console section, action and feature:
-  - **Status** turns it on or off for everyone.
-  - **Visibility** is Show, Hide or Restrict.
-  - With Restrict, **Others see it** chooses whether everyone else sees it locked or not at all.
-  - **Network** chooses Anywhere or Local network only.
-  - **Assign** restricts the row to users, groups, roles or screens.
+Press **Ctrl K** (**Cmd K** on a Mac) or choose **Search** to jump anywhere. It finds pages, devices, automations, routines, dashboards, scripts, people and wall tablets, and offers actions such as adding a device. It only searches what your sections cover.
 
-  Each change saves on its own, with an **Undo**. Everything here works from the keyboard alone.
-- **API tokens** creates tokens for other programs. A token is shown once: copy it then.
-- **Automations** lists automations and routines, with their last run and a **Run** button.
-- **Scripts** lists scripts by language. A script's page shows its settings, an editor and a **Test run** form built from its parameters. If a run fails, you see the last lines it printed. Scripts that use secrets can only be saved by an Admin.
+- **Overview** shows what needs attention first: the MQTT broker, how many devices are responding, failed runs today, screens waiting for approval, and the latest notifications. The setup checklist folds away once every step is done.
+- **Devices** lists every device with its entity ID, integration, room, state and last change. Search it, filter it (not responding, restricted, or one integration), choose columns, and save a filtered view to come back to. Select rows to move several devices to a room at once, with an **Undo**. Open a device (Enter on a row, or **Edit**) for a drawer with three tabs: **Details** to rename it or move it to a room, **Used by** to see which automations, routines and dashboards use it, and **Access** to see which dashboards and actions give control of it and to check what a chosen person or tablet could do with it. A device you can't control shows as a locked row and can't be opened. Rooms are added and deleted at the bottom of the page.
 - **Dashboards** opens or edits each dashboard as YAML. **Save and preview** saves it and shows the saved version. The **Access** link jumps to its row in the Access table.
-- **System** sets the local network ranges and trusted proxies, and shows the certificate's fingerprint and expiry. It also lists config files that didn't load, each linked to its editor.
-- **Audit log** shows every change, with the values before and after. **Sign-in log** shows every sign-in attempt.
+- **Automations** has the automations and routines in one list, with their last outcome and when it ran, and a **Run** button. **Scripts** lists scripts by language. A script's page shows its settings, an editor and a **Test run** form built from its parameters. If a run fails, you see the last lines it printed. Scripts that use secrets can only be saved by an Admin. **Test Center** runs an automation with pretend values.
+- **Access** holds the pages about who can do what:
+  - **People** creates people and changes their role, turns accounts on or off, and sets an expiry date. CAVE won't let you disable or demote the last Admin, and says so.
+  - **Groups** holds sets of people, so you can share something with a group in one step.
+  - **Wall tablets** adds tablets. **Add screen** shows an enrollment link and its QR code, valid for 10 minutes. Open it on the tablet. Approve the screen only when its fingerprint matches the one the tablet shows: tick "They match" to approve. **Revoke** signs a screen out for good.
+  - **Who can use what** has one row for each dashboard, console section, action and feature:
+    - **Status** turns it on or off for everyone.
+    - **Visibility** is Show, Hide or Restrict.
+    - With Restrict, **Others see it** chooses whether everyone else sees it locked or not at all.
+    - **Network** chooses Anywhere or Local network only.
+    - **Assign** restricts the row to users, groups, roles or screens.
+
+    Each change saves on its own, with an **Undo**. Everything here works from the keyboard alone.
+  - **API tokens** creates tokens for other programs. A token is shown once: copy it then.
+- **System** sets the local network ranges and trusted proxies, and shows the certificate's fingerprint and expiry. It also lists config files that didn't load, each linked to its editor. The **Audit log** shows every change, with the values before and after, and the **Sign-in log** shows every sign-in attempt.
+
+### Lists
+
+Every list has search and filter buttons. Where a list has a **Columns** menu and **Save view**, your choices are kept in that browser only; they are not access settings. In a list you can move between rows with the arrow keys, select with Space, and open with Enter.
 
 ## Editing automations
 
