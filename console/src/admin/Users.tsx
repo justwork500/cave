@@ -218,6 +218,9 @@ export function Users() {
   const name = (u: User) => u.display_name || u.username;
   const me = useOutletContext<Me | undefined>();
   const [open, setOpen] = useState<User | null>(null);
+  // a role change or turning someone off takes effect at once, so it is asked about first
+  const [asking, setAsking] = useState<{ user: User; body: Partial<User>; question: string } | null>(null);
+  const roleName = (r: Role) => ROLES.find((x) => x.id === r)?.name ?? r;
 
   return (
     <Page title="People" commands={<NewUser />}>
@@ -243,7 +246,10 @@ export function Users() {
               <Select
                 aria-label={`Role for ${name(u)}`}
                 value={u.role}
-                onChange={(_, d) => patch.mutate({ id: u.id, role: d.value as Role })}
+                onChange={(_, d) => d.value !== u.role && setAsking({
+                  user: u, body: { role: d.value as Role },
+                  question: `Change ${name(u)} from ${roleName(u.role)} to ${roleName(d.value as Role)}? It takes effect straight away.`,
+                })}
               >
                 {ROLES.map((r) => (
                   <option key={r.id} value={r.id}>
@@ -259,7 +265,10 @@ export function Users() {
               <Switch
                 aria-label={`${name(u)} enabled`}
                 checked={u.enabled}
-                onChange={(_, d) => patch.mutate({ id: u.id, enabled: d.checked })}
+                onChange={(_, d) => d.checked
+                  ? patch.mutate({ id: u.id, enabled: true })
+                  : setAsking({ user: u, body: { enabled: false },
+                                question: `Turn off ${name(u)}'s account? They can't sign in until you turn it back on.` })}
               />
             ),
           },
@@ -284,6 +293,25 @@ export function Users() {
           },
         ]}
       />
+      {asking && (
+        <Dialog open onOpenChange={(_, d) => !d.open && setAsking(null)}>
+          <DialogSurface>
+            <DialogBody>
+              <DialogTitle>Are you sure?</DialogTitle>
+              <DialogContent>{asking.question}</DialogContent>
+              <DialogActions>
+                <Button onClick={() => setAsking(null)}>Cancel</Button>
+                <Button appearance="primary" onClick={() => {
+                  patch.mutate({ id: asking.user.id, ...asking.body });
+                  setAsking(null);
+                }}>
+                  Yes, change it
+                </Button>
+              </DialogActions>
+            </DialogBody>
+          </DialogSurface>
+        </Dialog>
+      )}
       {open && <UserDrawer user={open} self={me?.kind === "user" && me.id === open.id} onClose={() => setOpen(null)} />}
     </Page>
   );

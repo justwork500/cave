@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
+import { Button } from "@fluentui/react-components";
 import { DataTable, ErrorBar, Page, when } from "./Page";
 
 interface AuditEntry {
@@ -22,14 +23,44 @@ interface SignIn {
 
 /** A person or group by name, with the id still there to tell apart two with the same name. */
 const who = (ref: string | null, name?: string | null) => (!ref ? "" : name ? `${name} (${ref})` : ref);
+const label = (ref: string | null, name?: string | null) => (!ref ? "" : (name ?? ref));
 
-const show = (v: unknown) => (v === null || v === undefined ? "" : JSON.stringify(v, null, 1));
+/** Text stays text, with its line breaks; anything else is shown as indented JSON. */
+export const show = (v: unknown) =>
+  v === null || v === undefined ? "" : typeof v === "string" ? v : JSON.stringify(v, null, 2);
+
+const csvCell = (s: string) => `"${s.replace(/"/g, '""')}"`;
+
+/** The rows as a CSV file the person can keep: what the table shows, with the full before and after. */
+export function toCsv(rows: AuditEntry[]): string {
+  const head = ["When", "Who", "What", "On", "Before", "After"].join(",");
+  const body = rows.map((e) => [e.time, who(e.actor, e.actor_name), e.action, who(e.target, e.target_name),
+                                show(e.old), show(e.new)].map(csvCell).join(","));
+  return [head, ...body].join("\r\n");
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+const since = (days: number) => (e: AuditEntry) => Date.now() - new Date(e.time).getTime() <= days * DAY;
 
 /** The audit log: every user, access and config change, newest first. */
 export function Audit() {
   const log = useQuery({ queryKey: ["audit"], queryFn: () => api.get<AuditEntry[]>("/audit?limit=1000") });
   return (
-    <Page title="Audit log">
+    <Page
+      title="Audit log"
+      commands={
+        <Button disabled={!log.data?.length} onClick={() => {
+          const url = URL.createObjectURL(new Blob([toCsv(log.data ?? [])], { type: "text/csv" }));
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `cave-audit-${new Date().toISOString().slice(0, 10)}.csv`;
+          a.click();
+          URL.revokeObjectURL(url);
+        }}>
+          Export CSV
+        </Button>
+      }
+    >
       <ErrorBar error={log.error} />
       <DataTable<AuditEntry>
         label="Audit log"
@@ -37,11 +68,16 @@ export function Audit() {
         rows={log.data ?? []}
         rowKey={(e) => `${e.time}|${e.action}|${e.target ?? ""}|${e.actor}`}
         search={(e) => `${who(e.actor, e.actor_name)} ${e.action} ${who(e.target, e.target_name)}`}
+        filters={[
+          { id: "day", label: "Last 24 hours", test: since(1) },
+          { id: "week", label: "Last 7 days", test: since(7) },
+          { id: "month", label: "Last 30 days", test: since(30) },
+        ]}
         columns={[
           { label: "When", sort: (e) => e.time, render: (e) => when(e.time) },
-          { label: "Who", sort: (e) => e.actor, render: (e) => who(e.actor, e.actor_name) },
+          { label: "Who", sort: (e) => e.actor, render: (e) => <span title={e.actor}>{label(e.actor, e.actor_name)}</span> },
           { label: "What", sort: (e) => e.action, render: (e) => e.action },
-          { label: "On", render: (e) => who(e.target, e.target_name) },
+          { label: "On", render: (e) => <span title={e.target ?? undefined}>{label(e.target, e.target_name)}</span> },
           { label: "Before", render: (e) => <pre className="value">{show(e.old)}</pre> },
           { label: "After", render: (e) => <pre className="value">{show(e.new)}</pre> },
         ]}

@@ -102,8 +102,8 @@ def _locked(db: Database, username: str, ip: str, now: datetime) -> bool:
 
 
 def check_password(db: Database, username: str, password: str, ip: str, now: datetime) -> User:
-    def log(ok: int) -> None:
-        record_attempt(db, username, ip, now, ok)
+    def log(ok: int, reason: str | None = None) -> None:
+        record_attempt(db, username, ip, now, ok, reason)
 
     if _locked(db, username, ip, now):
         log(BLOCKED)  # logged, but not counted: attempts while locked must not extend the lockout
@@ -112,16 +112,21 @@ def check_password(db: Database, username: str, password: str, ip: str, now: dat
     ok = verify_password(row["password_hash"] if row else DUMMY_HASH, password)
     user = _to_user(row) if row else None
     if not ok or user is None or not is_active(user, now):
-        log(FAILED)
+        # the person is told the same thing every time; the log says which it was. A turned-off or expired account is
+        # only named once the password was right, so the log can't be used to find out which passwords are wrong.
+        reason = ("unknown_user" if user is None else "wrong_password" if not ok
+                  else "disabled" if not user.enabled else "expired")
+        log(FAILED, reason)
         raise LoginError("Wrong username or password.")
     log(SUCCEEDED)
     return user
 
 
-def record_attempt(db: Database, username: str, ip: str, now: datetime, ok: int) -> None:
-    """ok is SUCCEEDED, FAILED (counts toward lockout) or BLOCKED (made while locked)."""
+def record_attempt(db: Database, username: str, ip: str, now: datetime, ok: int, reason: str | None = None) -> None:
+    """ok is SUCCEEDED, FAILED (counts toward lockout) or BLOCKED (made while locked). reason says why it failed."""
     db.execute(
-        "INSERT INTO login_attempts (username, at, ok, ip) VALUES (?, ?, ?, ?)", (username, now.isoformat(), ok, ip)
+        "INSERT INTO login_attempts (username, at, ok, ip, reason) VALUES (?, ?, ?, ?, ?)",
+        (username, now.isoformat(), ok, ip, reason),
     )
 
 

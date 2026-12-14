@@ -143,6 +143,8 @@ describe("users", () => {
     });
     const { container } = renderWith(<Users />);
     await userEvent.click(await screen.findByRole("switch", { name: "Alex enabled" }));
+    expect(await screen.findByText(/Turn off Alex's account\?/)).toBeInTheDocument();  // asked first
+    await userEvent.click(screen.getByRole("button", { name: "Yes, change it" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("CAVE needs at least one active Admin.");
     await expectAccessible(container);
   });

@@ -82,7 +82,7 @@ def mfa(body: MfaBody, request: Request, response: Response) -> dict[str, bool]:
     db = get_db(request)
     if not verify_second_factor(db, entry.user_id, body.code, request.app.state.clock()):
         # each wrong code counts toward the password lockout, and a few of them end this sign-in
-        record_attempt(db, entry.username, str(client_ip(request)), now(), FAILED)
+        record_attempt(db, entry.username, str(client_ip(request)), now(), FAILED, "wrong_code")
         entry.failures += 1
         if entry.failures >= MAX_MFA_FAILURES:
             pending.pop(pending_id, None)
