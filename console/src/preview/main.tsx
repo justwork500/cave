@@ -40,6 +40,7 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   if (path === "/kasa/scan") return reply(F.kasaScan);
   if (method !== "GET") return reply({ ok: true });
   if (path.startsWith("/entities/") && path.endsWith("/used-by")) return reply(F.usedBy);
+  if (path.startsWith("/entities/") && path.includes("/history")) return reply(F.history);
   if (path.startsWith("/entities/") && path.endsWith("/access")) {
     return reply({ items: F.deviceAccess, preview: url.searchParams.get("as") ? F.devicePreview : null });
   }

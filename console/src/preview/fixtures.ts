@@ -229,6 +229,12 @@ export const usedBy = [
   { kind: "dashboard", id: "home", name: "Home" },
 ];
 
+export const history = [
+  { at: "2026-12-14T02:10:00+00:00", value: "on" },
+  { at: "2026-12-13T22:40:00+00:00", value: "off" },
+  { at: "2026-12-13T19:05:00+00:00", value: "on" },
+];
+
 export const deviceAccess = [
   { id: "dashboard:home", name: "Home", kind: "dashboard", status: "enabled", visibility: "restrict", network: "anywhere",
     assigned: [{ kind: "role", id: "household", name: "household" }] },

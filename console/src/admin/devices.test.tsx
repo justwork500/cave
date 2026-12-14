@@ -19,6 +19,10 @@ function open(used: unknown = []) {
     "GET /states": [LAMP, SENSOR, LOCKED],
     "GET /areas": [{ id: "living", name: "Living room", floor: null }],
     "GET /entities/light.living_ceiling/used-by": used,
+    "GET /entities/light.living_ceiling/history": [
+      { at: "2026-12-14T07:12:00Z", value: "on" },
+      { at: "2026-12-13T22:00:00Z", value: "off" },
+    ],
     "PATCH /entities/light.living_ceiling": { ok: true },
   });
 }
@@ -100,6 +104,14 @@ describe("device drawer", () => {
       .toHaveAttribute("href", "/admin/automations/automations/porch-at-dusk");
     expect(screen.getByRole("link", { name: "Good night" })).toHaveAttribute("href", "/admin/automations/sequences/good_night");
     expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/admin/dashboards/home");
+  });
+
+  it("lists the recorded changes on the History tab", async () => {
+    await drawer();
+    await userEvent.click(await screen.findByRole("tab", { name: "History" }));
+    expect(await screen.findByText("The last 14 days, newest first.")).toBeInTheDocument();
+    expect(screen.getByText("on")).toBeInTheDocument();
+    expect(screen.getByText("off")).toBeInTheDocument();
   });
 
   it("says so when nothing uses the device", async () => {

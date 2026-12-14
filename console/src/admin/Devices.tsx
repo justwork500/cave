@@ -7,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useOutletContext, useSearchParams } from "react-router";
 import { api, message } from "../api/client";
-import type { AccessInfo, EntityView, FullEntity, Me, UsedBy } from "../api/types";
+import type { AccessInfo, EntityView, FullEntity, HistoryRow, Me, UsedBy } from "../api/types";
 import { SWITCHABLE, isFull, stateText, useLiveState } from "../cards/entity";
 import { AddDevice } from "./AddDevice";
 import { DataTable, ErrorBar, Page, when } from "./Page";
@@ -70,6 +70,29 @@ function UsedByList({ entity }: { entity: FullEntity }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+function HistoryList({ entity }: { entity: FullEntity }) {
+  const hist = useQuery({
+    queryKey: ["history", entity.entity_id],
+    queryFn: () => api.get<HistoryRow[]>(`/entities/${encodeURIComponent(entity.entity_id)}/history?limit=100`),
+  });
+  if (hist.isPending) return <Spinner label="Loading…" />;
+  if (hist.isError) return <ErrorBar error={hist.error} />;
+  if (hist.data.length === 0) return <p className="muted">No changes recorded yet. CAVE keeps the last 14 days.</p>;
+  return (
+    <>
+      <ul className="found">
+        {hist.data.map((h) => (
+          <li key={h.at}>
+            <strong>{h.value}</strong>
+            <span className="muted">{when(h.at)}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="muted">The last 14 days, newest first.</p>
+    </>
   );
 }
 
@@ -170,7 +193,7 @@ function DeviceDrawer({ entity, areas, onClose, canSeeAccess }: {
   entity: FullEntity; areas: Area[]; onClose: () => void; canSeeAccess: boolean;
 }) {
   const client = useQueryClient();
-  const [tab, setTab] = useState<"details" | "used-by" | "access">("details");
+  const [tab, setTab] = useState<"details" | "used-by" | "history" | "access">("details");
   const [name, setName] = useState(entity.name);
   const [area, setArea] = useState(entity.area_id ?? "");
   const save = useMutation({
@@ -189,6 +212,7 @@ function DeviceDrawer({ entity, areas, onClose, canSeeAccess }: {
         <TabList selectedValue={tab} onTabSelect={(_, t) => setTab(t.value as typeof tab)}>
           <Tab value="details">Details</Tab>
           <Tab value="used-by">Used by</Tab>
+          <Tab value="history">History</Tab>
           {canSeeAccess && <Tab value="access">Access</Tab>}
         </TabList>
       </DrawerHeader>
@@ -219,6 +243,8 @@ function DeviceDrawer({ entity, areas, onClose, canSeeAccess }: {
           </>
         ) : tab === "access" ? (
           <AccessTab entity={entity} />
+        ) : tab === "history" ? (
+          <HistoryList entity={entity} />
         ) : (
           <UsedByList entity={entity} />
         )}
