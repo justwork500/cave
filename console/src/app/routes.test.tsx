@@ -1,5 +1,6 @@
 import { screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ThemeContext } from "./prefs";
 import { ADMIN, SAM, mockApi, renderWith, setNarrow } from "../test/render";
 import { AppRoutes } from "./routes";
 
@@ -45,5 +46,27 @@ describe("routes", () => {
     expect(await screen.findByRole("heading", { name: "No dashboards for you yet" })).toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "Areas" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Manage" })).not.toBeInTheDocument();
+  });
+
+  it("gives a wall tablet the kiosk look, dark unless a theme was chosen on it", async () => {
+    setNarrow(false);
+    localStorage.removeItem("cave.theme");
+    const tablet = { kind: "screen", id: "s1", username: null, display_name: "Hall", role: null, has_totp: false,
+                     sections: [] };
+    mockApi({ "GET /me": tablet, "GET /items": [], "GET /notifications": [], "GET /dashboards/default": { slug: null } });
+    const setTheme = vi.fn();
+    const { container } = renderWith(
+      <ThemeContext.Provider value={{ theme: "light", setTheme }}><AppRoutes /></ThemeContext.Provider>, "/");
+    await screen.findByRole("heading", { name: "No dashboards for you yet" });
+    expect(container.querySelector(".app.kiosk")).not.toBeNull();
+    expect(setTheme).toHaveBeenCalledWith("dark");
+  });
+
+  it("leaves a signed-in person's shell as it is", async () => {
+    setNarrow(false);
+    mockApi({ "GET /me": SAM, "GET /items": [], "GET /notifications": [], "GET /dashboards/default": { slug: null } });
+    const { container } = renderWith(<AppRoutes />, "/");
+    await screen.findByRole("heading", { name: "No dashboards for you yet" });
+    expect(container.querySelector(".kiosk")).toBeNull();
   });
 });

@@ -12,6 +12,7 @@ import { NoAccess } from "../pages/NoAccess";
 import { Profile } from "../pages/Profile";
 import { Setup } from "../pages/Setup";
 import { LiveContext } from "./live";
+import { load, useTheme } from "./prefs";
 import { MenuBar } from "./shell/MenuBar";
 
 function SignedOut() {
@@ -29,6 +30,13 @@ function Shell() {
     return new LiveFeed(`${scheme}://${location.host}/api/v1/ws`, WebSocket as never, () => void client.invalidateQueries());
   });
   const signedIn = Boolean(me.data);
+  const kiosk = me.data?.kind === "screen";
+  const { setTheme } = useTheme();
+
+  // a wall tablet starts dark and bigger, unless someone chose a theme on it
+  useEffect(() => {
+    if (kiosk && load("theme") === null) setTheme("dark");
+  }, [kiosk, setTheme]);
 
   useEffect(() => {
     if (!signedIn) return;
@@ -41,7 +49,7 @@ function Shell() {
   if (!me.data) return <Spinner label="Loading…" />;
   return (
     <LiveContext.Provider value={feed}>
-      <div className="app">
+      <div className={kiosk ? "app kiosk" : "app"}>
         <MenuBar me={me.data} />
         <main className="main">
           <Outlet context={me.data} />
