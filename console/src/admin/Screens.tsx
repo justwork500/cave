@@ -1,7 +1,8 @@
 import {
-  Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Field, Input,
+  Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, DrawerBody,
+  DrawerFooter, DrawerHeader, DrawerHeaderTitle, Field, Input, OverlayDrawer,
 } from "@fluentui/react-components";
-import { AddRegular } from "@fluentui/react-icons";
+import { AddRegular, EditRegular } from "@fluentui/react-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
@@ -149,10 +150,45 @@ function Confirm({ screen, verb, onClose }: { screen: Screen; verb: "approve" | 
 
 const STATUS = { pending: "Waiting for approval", approved: "Approved", revoked: "Revoked" };
 
+/** One wall tablet in a drawer beside the list: what it is and what can be done with it. */
+function ScreenDrawer({ screen, onClose, onAct }: {
+  screen: Screen; onClose: () => void; onAct: (verb: "approve" | "revoke") => void;
+}) {
+  return (
+    <OverlayDrawer position="end" open onOpenChange={(_, d) => !d.open && onClose()}>
+      <DrawerHeader>
+        <DrawerHeaderTitle>{screen.name}</DrawerHeaderTitle>
+      </DrawerHeader>
+      <DrawerBody className="stack">
+        <dl className="facts">
+          <dt>Status</dt><dd>{STATUS[screen.status]}</dd>
+          <dt>Fingerprint</dt><dd>{screen.fingerprint ? <code>{screen.fingerprint}</code> : "Not shown yet"}</dd>
+          <dt>Added</dt><dd>{when(screen.created_at)}</dd>
+        </dl>
+        <p className="muted">
+          {screen.status === "pending"
+            ? "Approve it once the tablet shows the same fingerprint."
+            : screen.status === "approved"
+              ? "A wall tablet only sees the dashboards given to it under Who can use what."
+              : "This tablet is signed out. Add the screen again to bring it back."}
+        </p>
+      </DrawerBody>
+      <DrawerFooter>
+        {screen.status === "pending" && screen.fingerprint && (
+          <Button appearance="primary" onClick={() => onAct("approve")}>Approve</Button>
+        )}
+        {screen.status !== "revoked" && <Button onClick={() => onAct("revoke")}>Revoke</Button>}
+        <Button onClick={onClose}>Close</Button>
+      </DrawerFooter>
+    </OverlayDrawer>
+  );
+}
+
 export function Screens() {
   const [params] = useSearchParams();
   const screens = useQuery({ queryKey: ["screens"], queryFn: () => api.get<Screen[]>("/screens") });
   const [adding, setAdding] = useState(false);
+  const [open, setOpen] = useState<Screen | null>(null);
   const [acting, setActing] = useState<{ screen: Screen; verb: "approve" | "revoke" } | null>(null);
 
   return (
@@ -170,6 +206,7 @@ export function Screens() {
         storageKey="screens"
         rows={screens.data ?? []}
         rowKey={(s) => s.id}
+        onOpen={setOpen}
         search={(s) => s.name}
         initialFilter={params.get("filter")}
         filters={[
@@ -185,6 +222,7 @@ export function Screens() {
             label: "Actions",
             render: (s) => (
               <div className="row start">
+                <Button size="small" icon={<EditRegular />} aria-label={`Open ${s.name}`} onClick={() => setOpen(s)} />
                 {s.status === "pending" && s.fingerprint && (
                   <Button size="small" aria-label={`Approve ${s.name}`}
                           onClick={() => setActing({ screen: s, verb: "approve" })}>
@@ -203,6 +241,10 @@ export function Screens() {
         ]}
       />
       {adding && <AddScreen onClose={() => setAdding(false)} />}
+      {open && (
+        <ScreenDrawer screen={open} onClose={() => setOpen(null)}
+                      onAct={(verb) => { setActing({ screen: open, verb }); setOpen(null); }} />
+      )}
       {acting && <Confirm {...acting} onClose={() => setActing(null)} />}
     </Page>
   );

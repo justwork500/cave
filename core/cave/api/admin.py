@@ -14,7 +14,7 @@ from cave.access.items import get_assignments, get_item, list_items, remove_item
 from cave.access.model import NetworkCond, OthersSee, Principal, Purpose, Status, TargetKind, Visibility
 from cave.api.deps import client_ip, current_principal, get_db, net
 from cave.auth import sessions, tokens
-from cave.auth.users import LastAdminError, Role, User, create_user, get_user, list_users, update_user
+from cave.auth.users import LastAdminError, Role, User, create_user, delete_user, get_user, list_users, update_user
 from cave.db import Database
 from cave.state import EventBus
 
@@ -115,6 +115,24 @@ def patch_user(user_id: str, body: UserPatch, request: Request, p: Caller) -> di
         bus.publish({"type": "principal_disabled", "user_id": user_id})
     _access_changed(request)
     return _user_out(u)
+
+
+@router.delete("/users/{user_id}", status_code=204)
+def delete_user_route(user_id: str, request: Request, p: Caller) -> None:
+    _require(request, p, "section:users")
+    db = get_db(request)
+    target = get_user(db, user_id)
+    if target is None:
+        raise HTTPException(404, "No such user.")
+    if p.kind == "user" and p.id == user_id:
+        raise HTTPException(409, "You can't delete your own account. Ask another Admin.")
+    _admin_only(p, target.role)
+    try:
+        delete_user(db, _actor(p), user_id)
+    except LastAdminError as e:
+        raise HTTPException(409, str(e)) from e
+    request.app.state.bus.publish({"type": "principal_disabled", "user_id": user_id})
+    _access_changed(request)
 
 
 # ---- groups ----

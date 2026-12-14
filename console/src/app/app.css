@@ -185,6 +185,15 @@ button.tile { cursor: pointer; }
 button.tile:hover { border-color: var(--control); }
 button.tile:active { transform: scale(0.985); }
 .tile-name { font-size: 14px; font-weight: 500; padding-right: 44px; overflow-wrap: anywhere; min-width: 0; }
+/* wall tablets: larger text and touch targets, read from across a room */
+.kiosk .tile { min-height: 112px; padding: 18px 20px; }
+.kiosk .tile-name { font-size: 18px; }
+.kiosk .tile-room { font-size: 14px; }
+.kiosk .tile-state { font-size: 30px; line-height: 36px; }
+.kiosk .tile .switch { width: 44px; height: 26px; top: 18px; right: 18px; }
+.kiosk .tile .switch::after { width: 20px; height: 20px; }
+.kiosk .tile.on .switch::after { transform: translateX(18px); }
+.kiosk .main { cursor: default; }
 .tile-room { font-size: 12px; color: var(--muted); margin-top: -4px; overflow-wrap: anywhere; }
 .tile-state { font-size: 24px; line-height: 30px; font-weight: 400; overflow-wrap: anywhere; }
 /* the switch is the tile's affordance: it says "tap me" and shows the state at a glance */

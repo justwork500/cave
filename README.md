@@ -18,6 +18,19 @@ It pairs an enterprise-style admin console and server-enforced access control wi
 - **Test Center.** Run an automation or routine without side effects. Set the device readings to pretend, optionally start at a given step, and see what each step would have done. Nothing is switched, sent or run.
 - **Config as code.** Dashboards, automations, routines and scripts are files under `config/`. Keep them in Git and edit them in any editor or in the console. JSON Schemas for editor autocompletion are in [`schemas/`](schemas), and mistakes are reported with the file and line.
 
+## Screenshots
+
+| | |
+|---|---|
+| ![Overview: status strip and setup steps](docs/screenshots/overview.png) | ![Devices: filterable list with room, state and integration](docs/screenshots/devices.png) |
+| **Overview** shows what needs attention. | **Devices** lists every device with its entity ID, integration and state. |
+| ![A device drawer with Details, Used by, History and Access tabs](docs/screenshots/device-drawer.png) | ![Who can use what: access settings for dashboards, actions and console sections](docs/screenshots/access.png) |
+| **Device drawer** shows details, what uses the device, its history and who can control it. | **Who can use what** sets access for every dashboard, action and console section. |
+| ![The Home app: a household dashboard](docs/screenshots/home.png) | |
+| **Home** is what household members and wall tablets see. | |
+
+These are taken from the console's sample-data preview.
+
 ## Supported devices
 
 | Integration | What it provides |

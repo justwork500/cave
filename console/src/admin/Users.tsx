@@ -1,13 +1,14 @@
 import {
-  Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, DialogTrigger, Field, Input,
-  Select, Switch,
+  Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, DialogTrigger, DrawerBody,
+  DrawerFooter, DrawerHeader, DrawerHeaderTitle, Field, Input, OverlayDrawer, Select, Spinner, Switch, Tab, TabList,
 } from "@fluentui/react-components";
-import { AddRegular } from "@fluentui/react-icons";
+import { AddRegular, DeleteRegular, EditRegular } from "@fluentui/react-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../api/client";
-import type { Role } from "../api/types";
-import { DataTable, ErrorBar, Page } from "./Page";
+import { useOutletContext } from "react-router";
+import type { Me, Role } from "../api/types";
+import { DataTable, ErrorBar, Page, when } from "./Page";
 
 export interface User {
   id: string;
@@ -97,6 +98,115 @@ function NewUser() {
   );
 }
 
+function DeleteUser({ user, onClose, onDeleted }: { user: User; onClose: () => void; onDeleted: () => void }) {
+  const del = useMutation({
+    mutationFn: () => api.del(`/users/${encodeURIComponent(user.id)}`),
+    onSuccess: onDeleted,
+  });
+  return (
+    <Dialog open onOpenChange={(_, d) => !d.open && onClose()}>
+      <DialogSurface>
+        <DialogBody>
+          <DialogTitle>Delete {user.display_name || user.username}?</DialogTitle>
+          <DialogContent className="stack">
+            <p>
+              They are signed out at once and can't sign in again. Their group memberships and any access given to
+              them directly are removed. This is written to the audit log and can't be undone.
+            </p>
+            <ErrorBar error={del.error} />
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={onClose}>Cancel</Button>
+            <Button appearance="primary" disabled={del.isPending} onClick={() => del.mutate()}>
+              Delete user
+            </Button>
+          </DialogActions>
+        </DialogBody>
+      </DialogSurface>
+    </Dialog>
+  );
+}
+
+function UserGroups({ user }: { user: User }) {
+  const groups = useQuery({ queryKey: ["groups"], queryFn: () => api.get<{ id: string; name: string; members: string[] }[]>("/groups") });
+  if (groups.isPending) return <Spinner label="Loading…" />;
+  if (groups.isError) return <ErrorBar error={groups.error} />;
+  const mine = groups.data.filter((g) => g.members.includes(user.id));
+  if (mine.length === 0) return <p className="muted">Not in any group. Add people to groups under Groups.</p>;
+  return (
+    <ul className="found">
+      {mine.map((g) => (
+        <li key={g.id}>{g.name}</li>
+      ))}
+    </ul>
+  );
+}
+
+/** One person in a drawer beside the list: their details, their groups, and deleting the account. */
+function UserDrawer({ user, self, onClose }: { user: User; self: boolean; onClose: () => void }) {
+  const client = useQueryClient();
+  const [tab, setTab] = useState<"details" | "groups">("details");
+  const [deleting, setDeleting] = useState(false);
+  const [display, setDisplay] = useState(user.display_name);
+  const save = useMutation({
+    mutationFn: () => api.patch(`/users/${encodeURIComponent(user.id)}`, { display_name: display.trim() }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["users"] });
+      onClose();
+    },
+  });
+  const role = ROLES.find((r) => r.id === user.role)?.name ?? user.role;
+  return (
+    <OverlayDrawer position="end" open onOpenChange={(_, d) => !d.open && onClose()}>
+      <DrawerHeader>
+        <DrawerHeaderTitle>{user.display_name || user.username}</DrawerHeaderTitle>
+        <p className="muted">{user.username}</p>
+        <TabList selectedValue={tab} onTabSelect={(_, t) => setTab(t.value as typeof tab)}>
+          <Tab value="details">Details</Tab>
+          <Tab value="groups">Groups</Tab>
+        </TabList>
+      </DrawerHeader>
+      <DrawerBody className="stack">
+        {tab === "details" ? (
+          <>
+            <Field label="Name">
+              <Input value={display} onChange={(_, d) => setDisplay(d.value)} />
+            </Field>
+            <dl className="facts">
+              <dt>Role</dt><dd>{role}</dd>
+              <dt>Account</dt><dd>{user.enabled ? "Enabled" : "Disabled"}</dd>
+              <dt>Expires</dt><dd>{user.expires_at ? when(user.expires_at) : "Never"}</dd>
+            </dl>
+            <p className="muted">Change the role, turn the account on or off, or set an expiry in the list.</p>
+            <ErrorBar error={save.error} />
+          </>
+        ) : (
+          <UserGroups user={user} />
+        )}
+      </DrawerBody>
+      <DrawerFooter>
+        {tab === "details" && (
+          <Button appearance="primary" disabled={save.isPending} onClick={() => save.mutate()}>
+            Save
+          </Button>
+        )}
+        <Button onClick={onClose}>{tab === "details" ? "Cancel" : "Close"}</Button>
+        <Button icon={<DeleteRegular />} disabled={self} title={self ? "You can't delete your own account." : undefined}
+                onClick={() => setDeleting(true)}>
+          Delete
+        </Button>
+      </DrawerFooter>
+      {deleting && (
+        <DeleteUser user={user} onClose={() => setDeleting(false)} onDeleted={() => {
+          void client.invalidateQueries({ queryKey: ["users"] });
+          void client.invalidateQueries({ queryKey: ["groups"] });
+          onClose();
+        }} />
+      )}
+    </OverlayDrawer>
+  );
+}
+
 /** The People page: add people, change their role, and turn accounts on or off. */
 export function Users() {
   const client = useQueryClient();
@@ -106,6 +216,8 @@ export function Users() {
     onSettled: () => void client.invalidateQueries({ queryKey: ["users"] }),
   });
   const name = (u: User) => u.display_name || u.username;
+  const me = useOutletContext<Me | undefined>();
+  const [open, setOpen] = useState<User | null>(null);
 
   return (
     <Page title="People" commands={<NewUser />}>
@@ -115,6 +227,7 @@ export function Users() {
         storageKey="users"
         rows={users.data ?? []}
         rowKey={(u) => u.id}
+        onOpen={setOpen}
         search={(u) => `${u.username} ${u.display_name} ${u.role}`}
         filters={[
           { id: "disabled", label: "Disabled", test: (u) => !u.enabled },
@@ -163,8 +276,15 @@ export function Users() {
               />
             ),
           },
+          {
+            label: "Actions",
+            render: (u) => (
+              <Button size="small" icon={<EditRegular />} aria-label={`Open ${name(u)}`} onClick={() => setOpen(u)} />
+            ),
+          },
         ]}
       />
+      {open && <UserDrawer user={open} self={me?.kind === "user" && me.id === open.id} onClose={() => setOpen(null)} />}
     </Page>
   );
 }
