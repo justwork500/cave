@@ -62,3 +62,12 @@ def test_the_last_enabled_admin_cannot_be_deleted(app, users):
     spare = create_user(db, "system", "spare", "pw-spare-1234", "admin")
     delete_user(db, "system", spare.id)  # fine: another Admin remains
     assert db.execute("SELECT count(*) FROM users WHERE id=?", (users.admin.id,)).fetchone()[0] == 1
+
+
+def test_audit_keeps_the_name_of_a_deleted_user(app, client, users):
+    audit.record(app.state.db, f"user:{users.sam.id}", "script.run", "script:x.sh")
+    as_admin(client, users)
+    assert client.delete(f"/api/v1/users/{users.sam.id}").status_code == 204
+    (run,) = entries(app.state.db, "script.run")
+    (gone,) = entries(app.state.db, "user.delete")
+    assert run["actor_name"] == "sam" and gone["target_name"] == "sam"
