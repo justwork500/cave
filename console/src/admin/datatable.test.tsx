@@ -64,6 +64,26 @@ describe("selection", () => {
   });
 });
 
+describe("rows that can't be selected", () => {
+  const props = { selectable: true, rowLabel: (r: Row) => r.name, rowSelectable: (r: Row) => r.id !== "c" };
+
+  it("disables their checkbox and leaves them out of select all and the count", async () => {
+    table({ ...props, bulk: (rows: Row[]) => <span>{rows.length} ready</span> });
+    expect(screen.getByRole("checkbox", { name: "Select Kettle" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select all" }));
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Select Kettle" })).not.toBeChecked();
+  });
+
+  it("ignores Space on them", async () => {
+    table(props);
+    const kettle = screen.getByText("Kettle").closest("tr") as HTMLElement;
+    kettle.focus();
+    await userEvent.keyboard(" ");
+    expect(screen.queryByText(/selected/)).not.toBeInTheDocument();
+  });
+});
+
 describe("columns", () => {
   it("hides default-hidden columns and lets you show them from the picker", async () => {
     table({ storageKey: "t1" });

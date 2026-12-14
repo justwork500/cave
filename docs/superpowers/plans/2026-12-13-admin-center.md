@@ -31,9 +31,8 @@ Implements [the admin center design](../specs/2026-12-13-admin-center-design.md)
 
 ## Stage 5: access tab and bulk actions
 
-- [ ] Drawer Access tab on the existing assignments endpoints.
-- [ ] Preview endpoint `GET /items/{item_id}/preview` (pytest first, with denials) and the "preview as" control.
-- [ ] Bulk Move to room, Change access, Disable, with per-item audit entries, partial-failure report and Undo.
+- [ ] Preview endpoint `GET /entities/{entity_id}/access` (pytest first, with denials) and the drawer's read-only Access tab with its "check what this person or tablet can do" control.
+- [ ] Bulk Move to room, with per-item audit entries, partial-failure report and Undo. (Change access and Disable were dropped: devices have no access settings; see the spec.)
 
 ## Stage 6: command palette
 
