@@ -19,6 +19,7 @@ from cave.api import areas as areas_api
 from cave.api import automations as automations_api
 from cave.api import config as config_api
 from cave.api import console as console_api
+from cave.api import entity_access as entity_access_api
 from cave.api import integrations as integrations_api
 from cave.api import kasa as kasa_api
 from cave.api import scripts as scripts_api
@@ -154,6 +155,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.include_router(setup_api.router)
     app.include_router(entities.router)
     app.include_router(areas_api.router)
+    app.include_router(entity_access_api.router)
     app.include_router(kasa_api.router)
     app.include_router(integrations_api.router)
     app.include_router(views_api.router)
