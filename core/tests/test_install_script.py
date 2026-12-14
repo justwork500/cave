@@ -55,6 +55,7 @@ def test_env_has_lan_not_docker(tmp_path):
     env = env_lines(tmp_path)
     assert env["CAVE_LOCAL_RANGES"] == "192.168.1.0/24" and env["CAVE_HOST_IPS"] == "192.168.1.20"
     assert "localhost" in env["CAVE_HOSTNAMES"]
+    assert re.fullmatch(r"[A-Za-z0-9_+/-]+", env["TZ"])  # the host's zone, so automation times are local
 
 
 def test_docker_network_is_never_the_lan(tmp_path):  # Review Focus 1

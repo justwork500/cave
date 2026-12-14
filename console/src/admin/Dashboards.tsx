@@ -202,8 +202,8 @@ export function DashboardEditor() {
       {doc.data && (
         <div className="row start">
           <TabList selectedValue={shown} onTabSelect={(_, t) => setMode(t.value as "visual" | "yaml")}>
-            <Tab value="visual" disabled={!draft}>Visual</Tab>
-            <Tab value="yaml">YAML</Tab>
+            <Tab value="visual" aria-label="Visual" disabled={!draft}>Visual</Tab>
+            <Tab value="yaml" aria-label="YAML">YAML</Tab>
           </TabList>
           {reason && <span className="muted">{reason}</span>}
         </div>

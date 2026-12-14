@@ -1,7 +1,6 @@
 """Automation API: notifications, Test Center runs, running actions by hand, and run traces."""
 
 import dataclasses
-from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -15,6 +14,7 @@ from cave.api.admin import _require
 from cave.api.deps import client_ip, current_principal, get_db, net
 from cave.automation.manager import AutomationManager, finish_trace, list_traces, new_trace
 from cave.automation.whatif import what_if
+from cave.clock import local_now
 from cave.config.models import Automation, Sequence
 from cave.config.store import ConfigStore, item_id, parse
 from cave.config.yamlfile import ConfigError
@@ -88,7 +88,7 @@ async def test_center(body: TestRun, request: Request, p: Caller) -> dict[str, A
     trace = await what_if(
         doc, trigger=body.trigger, states=body.states, variables=dict(body.variables), start_at=body.start_at,
         script_samples=samples | body.script_samples, reader=request.app.state.states, sequences=store.sequence,
-        now=datetime.now().astimezone(),
+        now=local_now(),
     )
     iid = item_id(body.kind, body.id)
     if body.yaml is None and item is not None:

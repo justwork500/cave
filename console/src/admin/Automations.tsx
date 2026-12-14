@@ -5,7 +5,7 @@ import {
 import { AddRegular, PlayRegular } from "@fluentui/react-icons";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { parse } from "yaml";
 import { api, message } from "../api/client";
 import type { Listed, Trace } from "../api/types";
@@ -14,7 +14,7 @@ import { useLeaveGuard } from "./LeaveGuard";
 import { DataTable, DeleteButton, ErrorBar, Page, when } from "./Page";
 import { RECIPES, type Recipe } from "./recipes";
 import { SentenceBuilder, useChoices } from "./SentenceBuilder";
-import { fromYaml, toYaml } from "./sentence";
+import { fromYaml, problem, toYaml } from "./sentence";
 import { TestCenter } from "./TestCenter";
 import { Traces } from "./Traces";
 
@@ -204,15 +204,17 @@ function RecipePicker({ onDone }: { onDone: () => void }) {
   );
 }
 
+/** Nothing chosen yet: no name, no device, so nothing can be saved by accident. */
 const BLANK = `automation:
-  id: "new-automation"
-  name: "New automation"
+  id: ""
+  name: ""
   triggers:
     - type: "time"
       at: "07:00"
   actions:
-    - type: "notify"
-      message: "Good morning"
+    - type: "call"
+      target: ""
+      command: "turn_on"
 `;
 
 export function AutomationEditor() {
@@ -249,7 +251,7 @@ export function AutomationEditor() {
       void client.invalidateQueries({ queryKey: ["doc", kinds, id] });
       if (isNew) {
         guard.allow();
-        navigate(`/admin/automations/${kinds}/${id}`, { replace: true });
+        navigate(`/admin/automations/${kinds}/${id}`, { replace: true, state: { saved: true } });
       }
       else setEdited(undefined);
     },
@@ -265,11 +267,13 @@ export function AutomationEditor() {
     },
   });
   const changed = text !== original && text !== "";
-  const blockedHere = tab === "simple" && !sentence;
+  const missing = tab === "simple" && sentence ? problem(sentence) : null;
+  const blockedHere = (tab === "simple" && !sentence) || missing !== null;
+  const saved = useLocation().state?.saved === true;
 
   return (
     <Page
-      title={doc.data?.name ?? (isNew ? "New automation" : "Automation")}
+      title={doc.data?.name ?? (isNew ? (sentence?.automation.name.trim() || "New automation") : "Automation")}
       commands={
         <>
           <Button appearance="primary" disabled={!changed || blockedHere || !id || save.isPending}
@@ -285,11 +289,12 @@ export function AutomationEditor() {
     >
       {guard.dialog}
       <ErrorBar error={doc.error ?? save.error ?? remove.error} />
+      {(save.isSuccess || saved) && !changed && <p role="status" className="saved">Saved.</p>}
       <TabList selectedValue={tab} onTabSelect={(_, d) => setTab(String(d.value))}>
-        <Tab value="simple">Simple</Tab>
-        <Tab value="advanced">Advanced</Tab>
-        {!isNew && <Tab value="runs">Runs</Tab>}
-        <Tab value="test">Test</Tab>
+        <Tab value="simple" aria-label="Simple">Simple</Tab>
+        <Tab value="advanced" aria-label="Advanced">Advanced</Tab>
+        {!isNew && <Tab value="runs" aria-label="Runs">Runs</Tab>}
+        <Tab value="test" aria-label="Test">Test</Tab>
       </TabList>
       {tab === "simple" && (
         isNew && !text ? (
@@ -299,7 +304,7 @@ export function AutomationEditor() {
             <div><Button onClick={() => setEdited(BLANK)}>Start blank</Button></div>
           </div>
         ) : sentence ? (
-          <SentenceBuilder sentence={sentence} onChange={(s) => setEdited(toYaml(s))} />
+          <SentenceBuilder sentence={sentence} deriveId={isNew} onChange={(s) => setEdited(toYaml(s))} />
         ) : (
           <p className="muted">
             {kinds === "sequences"

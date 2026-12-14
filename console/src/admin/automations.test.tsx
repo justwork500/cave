@@ -151,19 +151,24 @@ describe("new automations", () => {
   it("never replaces an existing file: saves with create, and shows the refusal", async () => {
     const calls = mockApi({
       ...LISTS,
-      "PUT /automations/new-automation": [409, { detail: "new-automation is already taken. Choose another id." }],
+      "PUT /automations/hall-lamp": [409, { detail: "hall-lamp is already taken. Choose another id." }],
     });
     renderWith(
       <Routes><Route path="/admin/automations/new" element={<AutomationEditor />} /></Routes>,
       "/admin/automations/new",
     );
     await userEvent.click(await screen.findByRole("button", { name: "Start blank" }));
+    // nothing is chosen yet, so it can't be saved by accident
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(screen.getByText("Give it a name.")).toBeInTheDocument();
+    await userEvent.type(screen.getByRole("textbox", { name: "Name" }), "Hall lamp");
+    await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Device to control" }), "UPS runtime");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     // a text lookup: role queries compute styles for the whole page and ran out of time on CI
     const title = await screen.findByText("Save these changes?", {}, { timeout: 5000 });
     const dialog = title.closest<HTMLElement>('[role="dialog"]')!;
     await userEvent.click(await within(dialog).findByText("Save changes"));
-    expect(await screen.findByRole("alert")).toHaveTextContent("new-automation is already taken");
+    expect(await screen.findByRole("alert")).toHaveTextContent("hall-lamp is already taken");
     expect(calls.find((c) => c.method === "PUT")?.query).toBe("?create=true");
   });
 
@@ -187,3 +192,21 @@ describe("new automations", () => {
   });
 });
 
+
+describe("safer, clearer Simple view", () => {
+  it("starts with no device chosen and won't remove the only step", async () => {
+    mockApi({ ...LISTS, "GET /system/time": { timezone: "America/Los_Angeles", now: "2026-12-14T15:00:00-08:00",
+                                              utc_offset: "-0800" } });
+    renderWith(
+      <Routes><Route path="/admin/automations/new" element={<AutomationEditor />} /></Routes>,
+      "/admin/automations/new",
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Start blank" }));
+    expect(screen.getByRole("combobox", { name: "Device to control" })).toHaveDisplayValue("Choose…");
+    expect(screen.getByRole("button", { name: "Remove step 1" })).toBeDisabled();
+    expect(await screen.findByText(/America\/Los_Angeles, the server's time/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Control a device" }));
+    expect(screen.getByRole("button", { name: "Remove step 1" })).toBeEnabled();
+    expect(screen.getAllByRole("tab").map((t) => t.getAttribute("aria-label"))).toEqual(["Simple", "Advanced", "Test"]);
+  });
+});

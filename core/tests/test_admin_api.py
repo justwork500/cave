@@ -123,4 +123,5 @@ def test_about_needs_the_system_section(app, client, users):
     c = sign_in(client, "admin", "pw-admin-1234", users.admin_totp)
     about = c.get("/api/v1/system/about").json()
     assert about["version"] and about["uptime_seconds"] >= 0 and about["people"] >= 1
+    assert about["timezone"] and about["server_time"]
     assert "password" not in str(about).lower()

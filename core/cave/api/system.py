@@ -15,6 +15,7 @@ from cave.access.items import get_item
 from cave.access.model import Principal
 from cave.api.admin import _actor, _require
 from cave.api.deps import client_ip, current_principal, get_db, net
+from cave.clock import local_now, zone_name
 from cave.integrations.mqtt.client import MqttService
 from cave.state import EventBus, StateMachine
 
@@ -29,6 +30,13 @@ class Networks(BaseModel):
 
 def _out(cfg: netconfig.NetConfig) -> dict[str, list[str]]:
     return {"local_ranges": list(cfg.local_ranges), "trusted_proxies": list(cfg.trusted_proxies)}
+
+
+@router.get("/time")
+def get_time(p: Caller) -> dict[str, str]:
+    """The server's time zone and clock: what "at 16:00" in an automation means. Any signed-in person may read it."""
+    now = local_now()
+    return {"timezone": zone_name(), "now": now.isoformat(), "utc_offset": now.strftime("%z")}
 
 
 @router.get("/about")
@@ -46,6 +54,8 @@ def get_about(request: Request, p: Caller) -> dict[str, Any]:
     return {
         "version": request.app.version,
         "started_at": started.isoformat(),
+        "timezone": zone_name(),
+        "server_time": local_now().isoformat(),
         "uptime_seconds": int((datetime.now(UTC) - started).total_seconds()),
         "database_bytes": path.stat().st_size if path.exists() else 0,
         "devices": len(states.entities()),
