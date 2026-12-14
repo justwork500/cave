@@ -23,6 +23,7 @@ export const areas = [
 
 const e = (entity_id: string, name: string, area_id: string | null, state: string, attributes = {}) => ({
   entity_id, name, area_id, capability: entity_id.split(".")[0], state, attributes, last_changed: ago(42),
+  integration: ["light", "switch"].includes(entity_id.split(".")[0] ?? "") ? "kasa" : "mqtt",
 });
 
 export const states = [

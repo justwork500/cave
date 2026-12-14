@@ -74,7 +74,7 @@ class KasaService:
         return [dict(r) for r in self.db.execute("SELECT mac, host, model, kind, name FROM kasa_devices").fetchall()]
 
     def _register(self, mac: str, name: str) -> None:
-        self.states.register(Entity(entity_id(mac), name, None, "switch"))
+        self.states.register(Entity(entity_id(mac), name, None, "switch", "kasa"))
         self.states.set_entity_handler(entity_id(mac), self._handler)
 
     def load(self) -> None:

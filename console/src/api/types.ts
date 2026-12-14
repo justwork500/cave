@@ -20,6 +20,8 @@ export interface FullEntity {
   state: string | null;
   attributes: Record<string, unknown>;
   last_changed: string | null;
+  /** Which integration owns it, such as "kasa". Sent only to people with the Devices section. */
+  integration?: string | null;
   restricted?: undefined;
 }
 
@@ -144,4 +146,11 @@ export interface IntegrationInfo {
   pairing: "none" | "password" | "key" | "pin" | "button";
   pairing_hint: string;
   devices: { device_id: string; host: string; model: string; name: string }[];
+}
+
+/** An automation, routine or dashboard that reads or controls a device (GET /entities/{id}/used-by). */
+export interface UsedBy {
+  kind: "automation" | "sequence" | "dashboard";
+  id: string;
+  name: string;
 }
