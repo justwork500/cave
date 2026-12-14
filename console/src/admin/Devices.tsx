@@ -345,7 +345,15 @@ export function Devices() {
   const states = useQuery({ queryKey: ["states"], queryFn: () => api.get<EntityView[]>("/states") });
   const areas = useQuery({ queryKey: ["areas"], queryFn: () => api.get<Area[]>("/areas") });
   const [editing, setEditing] = useState<FullEntity | null>(null);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(params.get("add") === "1");
+  // a link such as /admin/devices?open=light.porch (from the search palette) opens that device's drawer once
+  const openId = params.get("open");
+  const [opened, setOpened] = useState<string | null>(null);
+  const wanted = openId && openId !== opened ? (states.data ?? []).find((e) => e.entity_id === openId) : undefined;
+  if (wanted && isFull(wanted)) {
+    setOpened(openId);
+    setEditing(wanted);
+  }
   const roomName = (id: string | null) => areas.data?.find((a) => a.id === id)?.name ?? "";
   const rows = states.data ?? [];
   const integrations = [...new Set(rows.flatMap((e) => (isFull(e) && e.integration ? [e.integration] : [])))].sort();

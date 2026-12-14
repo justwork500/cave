@@ -11,6 +11,7 @@ import type { Item, Me } from "../../api/types";
 import { useFolded, useLive } from "../live";
 import { type Area, areaOf, areasFor, dashboardPath } from "../nav";
 import { Bell } from "./Bell";
+import { CommandPalette } from "./CommandPalette";
 
 export { dashboardPath } from "../nav";
 
@@ -105,6 +106,7 @@ export function MenuBar({ me }: { me: Me }) {
     return (
       <header className="topbar">
         {home}
+        <CommandPalette me={me} compact />
         <Bell />
         <Button appearance="subtle" icon={<NavigationRegular />} aria-label="Menu" onClick={() => setOpen(true)} />
         <OverlayDrawer position="start" open={open} onOpenChange={(_, d) => setOpen(d.open)}>
@@ -146,6 +148,7 @@ export function MenuBar({ me }: { me: Me }) {
       {home}
       <BarLinks areas={areas} current={current} admin={admin} />
       <div className="bar-end">
+        <CommandPalette me={me} />
         {mode}
         <Bell />
         {me.kind !== "screen" && <UserMenu me={me} />}
