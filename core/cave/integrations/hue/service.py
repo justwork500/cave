@@ -126,7 +126,7 @@ class HueIntegration:
     def _put(self, bridge: str, entity: str, name: str, value: str, attributes: dict[str, Any] | None) -> None:
         if self.states.entity(entity) is None:
             domain = entity.split(".", 1)[0]
-            self.states.register(Entity(entity, name, None, domain))
+            self.states.register(Entity(entity, name, None, domain, "hue"))
             self._entities[bridge].add(entity)
             if domain == "light":
                 self.states.set_entity_handler(entity, self._handler)

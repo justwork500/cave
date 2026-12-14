@@ -31,6 +31,7 @@ class Entity:
     name: str
     area_id: str | None
     capability: str
+    integration: str | None = None  # which integration owns it, such as "kasa"; shown to admins only
 
 
 @dataclass(frozen=True)

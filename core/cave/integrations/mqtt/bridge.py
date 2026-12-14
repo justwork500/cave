@@ -126,7 +126,7 @@ class MqttBridge:
         known = self._configs.get(key)
         if known is not None:
             self._unlisten(key, known[0])
-        self.states.register(Entity(entity_id, cfg.name, None, cfg.component))
+        self.states.register(Entity(entity_id, cfg.name, None, cfg.component, "mqtt"))
         self.states.set_entity_handler(entity_id, self._handler)
         self._configs[key] = (cfg, entity_id)
         self._by_entity[entity_id] = key

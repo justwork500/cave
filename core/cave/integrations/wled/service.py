@@ -43,8 +43,8 @@ class WledIntegration:
     def attach(self, device: Device) -> None:
         mac = device.device_id
         self._hosts[mac] = device.host
-        self.states.register(Entity(self._light(mac), device.name, None, "light"))
-        self.states.register(Entity(self._select(mac), f"{device.name} preset", None, "select"))
+        self.states.register(Entity(self._light(mac), device.name, None, "light", "wled"))
+        self.states.register(Entity(self._select(mac), f"{device.name} preset", None, "select", "wled"))
         self.states.set_entity_handler(self._light(mac), self._handler)
         self.states.set_entity_handler(self._select(mac), self._handler)
 
