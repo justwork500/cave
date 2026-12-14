@@ -287,3 +287,25 @@ describe("move to room", () => {
     expect(screen.getByText(/Couldn't move Kettle: You can only rename devices you can control\./)).toBeInTheDocument();
   });
 });
+
+
+describe("links from the search palette", () => {
+  it("opens a device's drawer for ?open=", async () => {
+    open();
+    renderWith(<Devices />, "/admin/devices?open=light.living_ceiling");
+    expect(await screen.findByRole("heading", { name: "Ceiling light" })).toBeInTheDocument();
+  });
+
+  it("opens the add-device panel for ?add=1", async () => {
+    mockApi({ "GET /states": [], "GET /areas": [], "GET /integrations": [], "GET /kasa/devices": [] });
+    renderWith(<Devices />, "/admin/devices?add=1");
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("ignores ?open= for a device that is restricted or missing", async () => {
+    open();
+    renderWith(<Devices />, "/admin/devices?open=cover.garage_door");
+    await screen.findByText("Garage door");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
