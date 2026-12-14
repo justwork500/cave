@@ -110,6 +110,18 @@ describe("columns", () => {
     expect(screen.queryByRole("menuitemcheckbox", { name: "Name" })).not.toBeInTheDocument();
   });
 
+  it("keeps the first column and Actions out of the picker without being told", async () => {
+    table({ storageKey: "t4", columns: [
+      { label: "Device", render: (r) => r.name },
+      { label: "Room", render: (r) => r.room },
+      { label: "Actions", render: () => "Run" },
+    ] });
+    await userEvent.click(screen.getByRole("button", { name: "Columns" }));
+    expect(await screen.findByRole("menuitemcheckbox", { name: "Room" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitemcheckbox", { name: "Device" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitemcheckbox", { name: "Actions" })).not.toBeInTheDocument();
+  });
+
   it("has no picker without a storage key", () => {
     table();
     expect(screen.queryByRole("button", { name: "Columns" })).not.toBeInTheDocument();

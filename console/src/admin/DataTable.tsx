@@ -16,7 +16,7 @@ export interface Column<T> {
   render: (row: T) => ReactNode;
   /** Off until the person turns it on from the column picker. */
   hidden?: boolean;
-  /** Always shown, and not in the column picker. */
+  /** Always shown, and not in the column picker. The first column and one labelled "Actions" are required unless this is false. */
   required?: boolean;
 }
 
@@ -94,8 +94,9 @@ export function DataTable<T>({
     () => new Set((storageKey && stored(`columns.${storageKey}`, isStrings)) || defaults));
   const [views, setViews] = useState<View[]>(() => (storageKey && stored(`views.${storageKey}`, isViews)) || []);
 
-  const shownColumns = columns.filter((c) => c.required || !hidden.has(colId(c)));
-  const pickable = columns.filter((c) => !c.required);
+  const must = (c: Column<T>, i: number) => c.required ?? (i === 0 || c.label === "Actions");
+  const shownColumns = columns.filter((c, i) => must(c, i) || !hidden.has(colId(c)));
+  const pickable = columns.filter((c, i) => !must(c, i));
   const active = filters.find((f) => f.id === filter);
   const q = query.trim().toLowerCase();
   let shown = rows.filter((r) => (!active || active.test(r)) && (!q || !search || search(r).toLowerCase().includes(q)));

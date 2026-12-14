@@ -142,6 +142,7 @@ export function Access() {
       )}
       <DataTable<Item>
         label="Access"
+        storageKey="access"
         rows={rows}
         rowKey={(i) => i.id}
         rowId={(i) => i.id}

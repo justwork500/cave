@@ -62,6 +62,7 @@ export function Scripts() {
       <ErrorBar error={list.error} />
       <DataTable<Listed>
         label="Scripts"
+        storageKey="scripts"
         rows={rows}
         rowKey={(s) => s.file}
         search={(s) => `${s.name} ${s.file}`}

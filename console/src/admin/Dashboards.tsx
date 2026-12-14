@@ -60,6 +60,7 @@ export function Dashboards() {
       <ErrorBar error={list.error ?? create.error} />
       <DataTable<Listed>
         label="Dashboards"
+        storageKey="dashboards"
         rows={list.data ?? []}
         rowKey={(d) => d.id}
         search={(d) => d.name}

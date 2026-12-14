@@ -167,6 +167,7 @@ export function Screens() {
       <ErrorBar error={screens.error} />
       <DataTable<Screen>
         label="Screens"
+        storageKey="screens"
         rows={screens.data ?? []}
         rowKey={(s) => s.id}
         search={(s) => s.name}

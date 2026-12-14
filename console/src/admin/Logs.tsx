@@ -28,6 +28,7 @@ export function Audit() {
       <ErrorBar error={log.error} />
       <DataTable<AuditEntry>
         label="Audit log"
+        storageKey="audit"
         rows={log.data ?? []}
         rowKey={(e) => `${e.time}|${e.action}|${e.target ?? ""}|${e.actor}`}
         search={(e) => `${e.actor} ${e.action} ${e.target ?? ""}`}
@@ -53,6 +54,7 @@ export function SignIns() {
       <ErrorBar error={log.error} />
       <DataTable<SignIn>
         label="Sign-in log"
+        storageKey="signins"
         rows={log.data ?? []}
         rowKey={(s) => `${s.at}|${s.username}|${s.ip}`}
         search={(s) => `${s.username} ${s.ip}`}
