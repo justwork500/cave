@@ -441,3 +441,14 @@ code.mono { background: none; padding: 0; }
 .palette-option { display: flex; justify-content: space-between; gap: 12px; padding: 8px 12px; border-radius: 8px; cursor: pointer; }
 .palette-option.active { background: var(--active); }
 .palette-empty { padding: 16px 18px; }
+
+/* ---- overview status strip ---- */
+.status-strip { display: flex; flex-wrap: wrap; gap: 12px; }
+.status-strip > div {
+  display: grid; gap: 2px; padding: 10px 16px; min-width: 150px;
+  border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--raised);
+}
+.status-strip span { font-size: 12px; color: var(--muted); }
+.status-strip b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.status-strip .bad { background: var(--pill-negative-bg); border-color: transparent; }
+.status-strip .bad b { color: var(--pill-negative-ink); }
