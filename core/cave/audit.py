@@ -22,14 +22,24 @@ _NAMES = {
 
 
 def _name(db: Database, ref: str | None, cache: dict[str, str | None]) -> str | None:
-    """A readable name for 'user:<id>', 'group:<id>' or 'screen:<id>' (None when it has none or is gone)."""
+    """A readable name for 'user:<id>', 'group:<id>' or 'screen:<id>' (a deleted user keeps the name recorded at deletion)."""
     if not ref or ":" not in ref:
         return None
     if ref not in cache:
         kind, _, ident = ref.partition(":")
         row = db.execute(_NAMES[kind], (ident,)).fetchone() if kind in _NAMES else None
-        cache[ref] = row[0] if row else None
+        cache[ref] = row[0] if row else _deleted_name(db, ref) if kind == "user" else None
     return cache[ref]
+
+
+def _deleted_name(db: Database, ref: str) -> str | None:
+    """The username a since-deleted user had, as recorded when they were deleted."""
+    row = db.execute(
+        "SELECT old FROM audit WHERE action='user.delete' AND target=? ORDER BY id DESC LIMIT 1", (ref,)
+    ).fetchone()
+    old = json.loads(row[0]) if row and row[0] else None
+    name = old.get("username") if isinstance(old, dict) else None
+    return str(name) if name else None
 
 
 def list_entries(db: Database, limit: int = 100) -> list[dict[str, Any]]:
