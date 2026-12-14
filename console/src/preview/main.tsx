@@ -63,7 +63,7 @@ function Preview() {
   return (
     <ThemeContext.Provider value={{ theme: current, setTheme }}>
       <QueryClientProvider client={client}>
-        <FluentProvider theme={themes[current]} className="root" data-theme={current}>
+        <FluentProvider theme={themes[current]} className={`root theme-${current}`} data-theme={current}>
           <RouterProvider router={createMemoryRouter([{ path: "*", element: <AppRoutes /> }], { initialEntries: [path] })} />
         </FluentProvider>
       </QueryClientProvider>

@@ -61,7 +61,7 @@ describe("card looks", () => {
     await waitFor(() => expect(calls.at(-1)).toMatchObject({ method: "POST", path: "/scripts/backup-photos.sh/run" }));
   });
 
-  it.each([[".root"], ['.root[data-theme="dark"]']])("%s: every colour keeps its text readable", (selector) => {
+  it.each([[".root"], [".root.theme-dark"]])("%s: every colour keeps its text readable", (selector) => {
     const t = tokens(selector);
     for (const c of COLORS) {
       const [off, on, ink] = [t[c], t[`${c}-on`], t[`${c}-ink`]] as [string, string, string];

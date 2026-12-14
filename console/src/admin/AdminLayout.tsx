@@ -23,6 +23,7 @@ const Home = page(() => import("./Home"), "Home");
 const ScriptEditor = page(() => import("./Scripts"), "ScriptEditor");
 const Scripts = page(() => import("./Scripts"), "Scripts");
 const Screens = page(() => import("./Screens"), "Screens");
+const AboutCave = page(() => import("./About"), "AboutCave");
 const System = page(() => import("./System"), "System");
 const TestCenter = page(() => import("./TestCenter"), "TestCenter");
 const Tokens = page(() => import("./Tokens"), "Tokens");
@@ -49,6 +50,7 @@ export const ADMIN_PAGES: { path: string; title: string; section: string | null;
   { path: "dashboards/:slug", title: "Dashboard", section: "section:dashboards", element: <DashboardEditor />,
     inNav: false },
   // shortcut: no General page in Phase 1; time zone comes from the host
+  { path: "system/about", title: "About", section: "section:system", element: <AboutCave /> },
   { path: "system", title: "System", section: "section:system", element: <System /> },
   { path: "audit", title: "Audit log", section: "section:audit", element: <Audit /> },
   { path: "signins", title: "Sign-in log", section: "section:signin_log", element: <SignIns /> },

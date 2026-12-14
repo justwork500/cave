@@ -5,6 +5,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
+from cave import audit
 from cave.access.model import Principal
 from cave.api.admin import _actor, _require
 from cave.api.deps import SCREEN_COOKIE, current_principal, get_db, now
@@ -55,6 +56,20 @@ def post_screen(body: NewScreen, request: Request, p: Caller) -> dict[str, Any]:
 def get_screens(request: Request, p: Caller) -> list[dict[str, Any]]:
     _require(request, p, "section:users")
     return [_out(s) for s in screens.list_screens(get_db(request))]
+
+
+@router.patch("/screens/{screen_id}")
+def rename_screen(screen_id: str, body: NewScreen, request: Request, p: Caller) -> dict[str, Any]:
+    _require(request, p, "section:users")
+    db = get_db(request)
+    row = db.execute("SELECT name FROM screens WHERE id=?", (screen_id,)).fetchone()
+    if row is None:
+        raise HTTPException(404, "No such wall tablet.")
+    db.execute("UPDATE screens SET name=? WHERE id=?", (body.name, screen_id))
+    audit.record(db, _actor(p), "screen.rename", f"screen:{screen_id}", {"name": row["name"]}, {"name": body.name})
+    _publish(request, {"type": "access_changed"})
+    screen = next(s for s in screens.list_screens(db) if s.id == screen_id)
+    return _out(screen)
 
 
 @router.post("/screens/{screen_id}/approve")

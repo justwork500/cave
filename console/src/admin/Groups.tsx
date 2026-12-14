@@ -4,7 +4,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../api/client";
-import { DataTable, ErrorBar, Page } from "./Page";
+import { DataTable, ErrorBar, Page, RenameDialog } from "./Page";
 import type { User } from "./Users";
 
 export interface Group {
@@ -65,11 +65,20 @@ export function Groups() {
   const users = useQuery({ queryKey: ["users"], queryFn: () => api.get<User[]>("/users") });
   const [name, setName] = useState("");
   const [editing, setEditing] = useState<Group | null>(null);
+  const [renaming, setRenaming] = useState<Group | null>(null);
   const done = () => void client.invalidateQueries({ queryKey: ["groups"] });
   const create = useMutation({ mutationFn: () => api.post("/groups", { name: name.trim() }), onSuccess: () => {
     setName("");
     done();
   } });
+  const rename = useMutation({
+    mutationFn: ({ id, name: next }: { id: string; name: string }) =>
+      api.patch(`/groups/${encodeURIComponent(id)}`, { name: next }),
+    onSuccess: () => {
+      setRenaming(null);
+      done();
+    },
+  });
   const remove = useMutation({ mutationFn: (id: string) => api.del(`/groups/${encodeURIComponent(id)}`),
                                onSuccess: done });
   const userName = (id: string) => {
@@ -109,6 +118,9 @@ export function Groups() {
             label: "Actions",
             render: (g) => (
               <div className="row start">
+                <Button size="small" onClick={() => setRenaming(g)} aria-label={`Rename ${g.name}`}>
+                  Rename
+                </Button>
                 <Button size="small" onClick={() => setEditing(g)} aria-label={`Edit members of ${g.name}`}>
                   Members
                 </Button>
@@ -120,6 +132,10 @@ export function Groups() {
           },
         ]}
       />
+      {renaming && (
+        <RenameDialog what="group" current={renaming.name} pending={rename.isPending} error={rename.error}
+                      onSave={(n) => rename.mutate({ id: renaming.id, name: n })} onClose={() => setRenaming(null)} />
+      )}
       {editing && <Members group={editing} users={users.data ?? []} onClose={() => setEditing(null)} />}
     </Page>
   );

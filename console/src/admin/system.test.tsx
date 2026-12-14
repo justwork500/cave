@@ -79,7 +79,7 @@ describe("dashboards", () => {
     const view = calls.findIndex((c) => c.path === "/dashboards/kids/view");
     expect(put).toBeGreaterThan(-1);
     expect(view).toBeGreaterThan(put);
-    expect(screen.getByRole("link", { name: "Access" })).toHaveAttribute("href", "/admin/access#dashboard:kids");
+    expect(screen.getByRole("button", { name: "Who can use it" })).toBeInTheDocument();
     await expectAccessible(container);
   });
 });

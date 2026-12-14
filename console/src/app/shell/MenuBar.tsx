@@ -9,6 +9,7 @@ import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { api } from "../../api/client";
 import type { Item, Me } from "../../api/types";
 import { useFolded, useLive } from "../live";
+import { save as savePref, useTheme } from "../prefs";
 import { type Area, areaOf, areasFor, dashboardPath } from "../nav";
 import { Bell } from "./Bell";
 import { CommandPalette } from "./CommandPalette";
@@ -52,6 +53,8 @@ function DashboardLinks({ onGo }: { onGo?: () => void }) {
 function UserMenu({ me }: { me: Me }) {
   const live = useLive();
   const navigate = useNavigate();
+  const { theme, setTheme } = useTheme();
+  const next = theme === "dark" ? "light" : "dark";
   return (
     <Menu positioning="below-end">
       <MenuTrigger disableButtonEnhancement>
@@ -59,6 +62,12 @@ function UserMenu({ me }: { me: Me }) {
       </MenuTrigger>
       <MenuPopover>
         <MenuList>
+          <MenuItem onClick={() => {
+            setTheme(next);
+            savePref("theme", next);
+          }}>
+            Switch to {next} theme
+          </MenuItem>
           <MenuItem onClick={() => navigate("/profile")}>Profile and theme</MenuItem>
           <MenuItem onClick={() => void signOut(live)}>Sign out</MenuItem>
         </MenuList>

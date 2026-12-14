@@ -27,7 +27,7 @@
   --font: "Instrument Sans Variable", "Segoe UI", system-ui, sans-serif;
   --serif: "Instrument Serif", Georgia, serif;
 }
-.root[data-theme="dark"] {
+.root.theme-dark {
   --ground: #111111;  --surface: #1b1b1b;  --raised: #222222;  --active: #2a2a2a;
   --border: #2e2e2e;  --rule: #232323;     --control: #4a4a4a;
   --text: #f4f4f2;    --muted: #b4b4b0;
@@ -43,7 +43,7 @@
   --red: #2e1a1c;    --red-on: #4d2529;    --red-ink: #f6c6c6;
   --purple: #241c33; --purple-on: #392b55; --purple-ink: #d9c9f5;
 }
-.root[data-theme="contrast"] {
+.root.theme-contrast {
   --ground: Canvas; --surface: Canvas; --raised: Canvas; --active: Canvas;
   --border: CanvasText; --rule: CanvasText; --control: CanvasText;
   --text: CanvasText; --muted: CanvasText; --primary: ButtonText; --on-primary: ButtonFace;

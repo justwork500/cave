@@ -116,6 +116,7 @@ def create_app(settings: Settings) -> FastAPI:
     # the API description is for developers, not for whoever can reach the port: no /docs, /redoc or /openapi.json
     app = FastAPI(title="CAVE", version="0.1.0", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.settings = settings
+    app.state.started_at = datetime.now(UTC)
     app.state.mqtt = None
     app.state.mqtt_error = None
     app.state.automations = None
