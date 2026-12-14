@@ -27,4 +27,23 @@ describe("routes", () => {
     renderWith(<AppRoutes />, "/");
     expect(await screen.findByRole("heading", { name: "Set up CAVE" })).toBeInTheDocument();
   });
+
+  it("shows the pages of the current area down the left", async () => {
+    setNarrow(false);
+    mockApi({ "GET /me": ADMIN, "GET /items": [], "GET /notifications": [], "GET /users": [], "GET /groups": [],
+              "GET /screens": [], "GET /tokens": [] });
+    renderWith(<AppRoutes />, "/admin/users");
+    const sub = await screen.findByRole("navigation", { name: "Access" });
+    expect(Array.from(sub.querySelectorAll("a")).map((a) => a.textContent)).toEqual(
+      ["People", "Groups", "Wall tablets", "Who can use what", "API tokens"]);
+  });
+
+  it("keeps the Home app free of admin navigation", async () => {
+    setNarrow(false);
+    mockApi({ "GET /me": SAM, "GET /items": [], "GET /notifications": [], "GET /dashboards/default": { slug: null } });
+    renderWith(<AppRoutes />, "/");
+    expect(await screen.findByRole("heading", { name: "No dashboards for you yet" })).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Areas" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Manage" })).not.toBeInTheDocument();
+  });
 });

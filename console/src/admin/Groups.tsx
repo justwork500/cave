@@ -98,6 +98,7 @@ export function Groups() {
       <ErrorBar error={groups.error ?? create.error ?? remove.error} />
       <DataTable<Group>
         label="Groups"
+        storageKey="groups"
         rows={groups.data ?? []}
         rowKey={(g) => g.id}
         search={(g) => g.name}

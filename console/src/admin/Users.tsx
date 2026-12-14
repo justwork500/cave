@@ -112,6 +112,7 @@ export function Users() {
       <ErrorBar error={users.error ?? patch.error} />
       <DataTable<User>
         label="Users"
+        storageKey="users"
         rows={users.data ?? []}
         rowKey={(u) => u.id}
         search={(u) => `${u.username} ${u.display_name} ${u.role}`}

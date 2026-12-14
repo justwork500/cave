@@ -126,7 +126,7 @@ class ShellyIntegration:
 
     def _put(self, mac: str, entity: str, label: str, value: str, attributes: dict[str, Any]) -> None:
         if self.states.entity(entity) is None:
-            self.states.register(Entity(entity, f"{self._names[mac]}{label}", None, entity.split(".", 1)[0]))
+            self.states.register(Entity(entity, f"{self._names[mac]}{label}", None, entity.split(".", 1)[0], "shelly"))
             if entity.startswith("switch."):
                 self.states.set_entity_handler(entity, self._handler)
         self._set(entity, value, attributes)

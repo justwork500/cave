@@ -158,7 +158,7 @@ describe("add device", () => {
       expect(await within(panel).findByText("That key was refused.")).toBeInTheDocument();
       await userEvent.click(within(panel).getByRole("button", { name: "Close Philips Hue" }));
       await userEvent.click(within(panel).getByRole("button", { name: "Set up Philips Hue" }));
-      for (const i of document.body.querySelectorAll("input")) expect(i).not.toHaveValue("the-key");
+      for (const i of document.body.querySelectorAll("input:not([type=checkbox])")) expect(i).not.toHaveValue("the-key");
       expect(container.querySelector("input[type=password]")).toBeNull();
       fail = false;
     });

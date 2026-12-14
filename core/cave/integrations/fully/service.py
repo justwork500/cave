@@ -81,7 +81,7 @@ class FullyKioskIntegration:
         self._hosts[t] = device.host
         self._entities[t] = set()
         for entity, (name, attributes) in _entities(t).items():  # so an offline tablet shows as unavailable
-            self.states.register(Entity(entity, f"{device.name} {name}", None, entity.split(".", 1)[0]))
+            self.states.register(Entity(entity, f"{device.name} {name}", None, entity.split(".", 1)[0], "fully"))
             self._entities[t].add(entity)
             if not entity.startswith("sensor."):
                 self.states.set_entity_handler(entity, self._handler)
