@@ -154,3 +154,23 @@ export interface UsedBy {
   id: string;
   name: string;
 }
+
+/** Who can control a device, and an optional preview as one person or tablet (GET /entities/{id}/access). */
+export interface AccessInfo {
+  items: {
+    id: string;
+    name: string;
+    kind: "dashboard" | "section" | "action" | "feature";
+    status: "enabled" | "disabled";
+    visibility: "show" | "hide" | "restrict";
+    network: "anywhere" | "local";
+    assigned: { kind: "user" | "group" | "role" | "screen"; id: string; name: string }[];
+  }[];
+  preview: null | {
+    who: string;
+    where: "home" | "away";
+    can_control: boolean;
+    via: string[];
+    blocked: { id: string; name: string; reason: string }[];
+  };
+}

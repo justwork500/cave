@@ -56,7 +56,7 @@ const isViews = (v: unknown): v is View[] =>
  */
 export function DataTable<T>({
   label, rows, columns, rowKey, search, filters = [], initialFilter, rowClass, rowId,
-  selectable = false, rowLabel, bulk, storageKey, onOpen,
+  selectable = false, rowSelectable, rowLabel, bulk, storageKey, onOpen,
 }: {
   label: string;
   rows: T[];
@@ -70,6 +70,8 @@ export function DataTable<T>({
   rowId?: (row: T) => string;
   /** Adds a checkbox to each row and a select-all in the header. */
   selectable?: boolean;
+  /** Rows this returns false for have a disabled checkbox and are never selected. */
+  rowSelectable?: (row: T) => boolean;
   /** Names a row for its checkbox, such as the device name. */
   rowLabel?: (row: T) => string;
   /** What to show in the bulk bar while rows are selected. */
@@ -108,8 +110,10 @@ export function DataTable<T>({
   const at = Math.min(page, pages - 1);
   const onPage = shown.slice(at * PAGE, (at + 1) * PAGE);
   // only rows still in view count: a filter that hides a row also drops it from the selection
-  const chosen = selectable ? shown.filter((r) => selected.has(rowKey(r))) : [];
-  const pageChosen = onPage.filter((r) => selected.has(rowKey(r))).length;
+  const chosen = selectable ? shown.filter((r) => (rowSelectable?.(r) ?? true) && selected.has(rowKey(r))) : [];
+  const canSelect = (r: T) => rowSelectable?.(r) ?? true;
+  const selectableOnPage = onPage.filter(canSelect);
+  const pageChosen = selectableOnPage.filter((r) => selected.has(rowKey(r))).length;
   const clear = () => setSelected(new Set());
 
   const toggleRow = (r: T) => setSelected((s) => {
@@ -120,8 +124,8 @@ export function DataTable<T>({
   });
   const togglePage = () => setSelected((s) => {
     const next = new Set(s);
-    for (const r of onPage) {
-      if (pageChosen === onPage.length) next.delete(rowKey(r)); else next.add(rowKey(r));
+    for (const r of selectableOnPage) {
+      if (pageChosen === selectableOnPage.length) next.delete(rowKey(r)); else next.add(rowKey(r));
     }
     return next;
   });
@@ -157,7 +161,7 @@ export function DataTable<T>({
     else if (e.key === "ArrowUp") go(i - 1);
     else if (e.key === "Home") go(0);
     else if (e.key === "End") go(all.length - 1);
-    else if (e.key === " " && selectable && onPage[i]) {
+    else if (e.key === " " && selectable && onPage[i] && canSelect(onPage[i])) {
       e.preventDefault();
       toggleRow(onPage[i]);
     } else if (e.key === "Enter" && onOpen && onPage[i]) {
@@ -266,7 +270,8 @@ export function DataTable<T>({
                 <th scope="col" className="cell-check">
                   <Checkbox
                     aria-label="Select all"
-                    checked={onPage.length > 0 && pageChosen === onPage.length ? true : pageChosen > 0 ? "mixed" : false}
+                    checked={selectableOnPage.length > 0 && pageChosen === selectableOnPage.length ? true : pageChosen > 0 ? "mixed" : false}
+                    disabled={selectableOnPage.length === 0}
                     onChange={togglePage}
                   />
                 </th>
@@ -304,8 +309,8 @@ export function DataTable<T>({
                 >
                   {selectable && (
                     <td className="cell-check">
-                      <Checkbox aria-label={`Select ${rowLabel?.(r) ?? rowKey(r)}`} checked={on}
-                                onChange={() => toggleRow(r)} />
+                      <Checkbox aria-label={`Select ${rowLabel?.(r) ?? rowKey(r)}`} checked={on && canSelect(r)}
+                                disabled={!canSelect(r)} onChange={() => toggleRow(r)} />
                     </td>
                   )}
                   {shownColumns.map((c) => (

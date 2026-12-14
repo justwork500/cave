@@ -228,3 +228,11 @@ export const usedBy = [
   { kind: "sequence", id: "lab_safe_shutdown", name: "Lab safe shutdown" },
   { kind: "dashboard", id: "home", name: "Home" },
 ];
+
+export const deviceAccess = [
+  { id: "dashboard:home", name: "Home", kind: "dashboard", status: "enabled", visibility: "restrict", network: "anywhere",
+    assigned: [{ kind: "role", id: "household", name: "household" }] },
+  { id: "dashboard:garage", name: "Garage door control", kind: "dashboard", status: "enabled", visibility: "restrict",
+    network: "local", assigned: [{ kind: "screen", id: "s-garage", name: "Garage tablet" }] },
+];
+export const devicePreview = { who: "sam", where: "home", can_control: true, via: ["dashboard:home"], blocked: [] };

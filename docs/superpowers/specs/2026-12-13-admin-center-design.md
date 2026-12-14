@@ -73,7 +73,7 @@ Name, entity ID (monospace), integration, room, state, last seen, who can use it
 Opens from a row without leaving the list. Tabs:
 
 - **Details:** name, room, integration, type, state, last change. Edit and Save here.
-- **Access:** the item's Status, Visibility and assignments, edited through the existing assignments endpoints. A "preview as" control asks the server what a chosen person or tablet would see; the answer comes from `cave.access.evaluate`, never from the console.
+- **Access:** read-only. Devices are not access items: control of a device comes only through the dashboards and actions that hold it. The tab lists those items with their status, network condition and who they are assigned to, and a "check what this person or tablet can do" control asks the server whether a chosen person or tablet could control the device, through which items, and why not. The answer comes from `cave.access.evaluate` and `can_control`, never from the console. Changing who has access stays on the Who can use what page. (Amended in Stage 5; the first draft had editable device access, which the model does not have.)
 - **Used by:** automations, routines and dashboards that reference the device (server-computed from `config/refs.py`).
 - **History:** recent state changes and audit entries for the device. Scheduled after the other tabs; it ships only when the core can return it cheaply.
 
@@ -81,7 +81,7 @@ The drawer pattern is reused for People, Wall tablets and Automations in later s
 
 ## Bulk actions
 
-On the Devices list: **Move to room**, **Change access**, **Disable**. Rules:
+On the Devices list: **Move to room** (including "No room"). Change access and Disable do not apply, because devices have no access settings of their own (see the Access tab above). The bulk bar is a place for more actions later. Rules:
 
 - The console sends one request per item through the existing endpoints, so every change is access-checked and audited with old and new values, one entry per item.
 - A partial failure lists which items failed and why; the rest stay changed, with an Undo bar as on other pages.
@@ -98,7 +98,7 @@ On the Devices list: **Move to room**, **Change access**, **Disable**. Rules:
 
 1. `integration` on the entity view for people with `section:devices` (for example `kasa`, `mqtt`). Household and restricted views do not include it.
 2. `GET /entities/{entity_id}/used-by`, same section check, returning references from `config/refs.py`.
-3. `GET /items/{item_id}/preview?principal=...`, same section check as the Access page, returning what that principal can see and do, computed by `evaluate`.
+3. `GET /entities/{entity_id}/access?as=user:<id>|screen:<id>&where=home|away`, which needs both `section:devices` and `section:users`. It returns the items that hold the device with their assignments and, when `as` is given, the preview computed by `evaluate` and `can_control`.
 
 Each gets pytest coverage that uses fixtures only (no devices, no network).
 
