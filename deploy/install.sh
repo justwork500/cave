@@ -59,6 +59,16 @@ fi
 ip2int() { local IFS=.; local a b c d; read -r a b c d <<<"$1"; echo $(( (a << 24) | (b << 16) | (c << 8) | d )); }
 int2ip() { local n=$1; echo "$(( (n >> 24) & 255 )).$(( (n >> 16) & 255 )).$(( (n >> 8) & 255 )).$(( n & 255 ))"; }
 
+# The host's time zone, so "at 16:00" in an automation means 16:00 where you live, not UTC. CAVE_TZ overrides it.
+detect_tz() {
+  local tz=${CAVE_TZ:-}
+  [[ -n $tz ]] || tz=$(timedatectl show -p Timezone --value 2>/dev/null || true)
+  [[ -n $tz ]] || tz=$(cat /etc/timezone 2>/dev/null || true)
+  [[ -n $tz ]] || tz=$(readlink /etc/localtime 2>/dev/null | sed 's|.*/zoneinfo/||' || true)
+  [[ $tz =~ ^[A-Za-z0-9_+/-]+$ ]] || tz=UTC
+  TZ_NAME=$tz
+}
+
 detect_lan() {
   local route src dev cidr prefix mask
   route=$(ip -4 route get 192.0.2.1 2>/dev/null) || die "can't find this machine's network address (no route)."
@@ -107,6 +117,7 @@ fi
 
 # ---- 5. .env: settings only, no secrets. First, because compose.yaml reads it (env_file) ----
 if [[ ! -f .env ]]; then
+  detect_tz
   runner_url=""
   has_profile scripts && runner_url="http://script-runner:8099"
   cat >.env <<EOF
@@ -116,6 +127,7 @@ CAVE_LOCAL_RANGES=$LAN_RANGE
 CAVE_HOST_IPS=$HOST_IP
 CAVE_HOSTNAMES=$(hostname) $(hostname).local localhost
 CAVE_RUNNER_URL=$runner_url
+TZ=$TZ_NAME
 EOF
 else
   say "Keeping the existing .env (edit it to change profiles or ranges)."

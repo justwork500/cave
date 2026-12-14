@@ -80,6 +80,22 @@ export function fromYaml(text: string): Sentence | null {
   return root as unknown as Sentence;
 }
 
+/** What is still missing before this can be saved, in a sentence for the person; null when it is complete. */
+export function problem(s: Sentence): string | null {
+  const a = s.automation;
+  if (!a.name.trim()) return "Give it a name.";
+  const t = a.triggers[0];
+  if (t.type === "time" ? !t.at.trim() : !t.entity) return "Choose what starts it.";
+  const c = a.conditions?.[0];
+  if (c && "entity" in c && !c.entity) return "Choose the device for the condition, or set it to always.";
+  const step = a.actions.findIndex((x) => (x.type === "call" ? !x.target : x.type === "notify" ? !x.message.trim() : !x.ref));
+  if (step >= 0) {
+    const x = a.actions[step];
+    return `Step ${step + 1} needs ${x?.type === "notify" ? "a message" : "a choice"}.`;
+  }
+  return null;
+}
+
 export function toYaml(s: Sentence): string {
   // every string quoted: "on" left plain would be read back as true by the server
   return stringify(s, { defaultStringType: "QUOTE_DOUBLE", defaultKeyType: "PLAIN", lineWidth: 0 });

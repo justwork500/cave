@@ -1,10 +1,11 @@
-import { Button, Input, Select } from "@fluentui/react-components";
+import { Button, Field, Input, Select } from "@fluentui/react-components";
 import { AddRegular, DismissRegular } from "@fluentui/react-icons";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import type { EntityView, Listed, Me } from "../api/types";
 import { isFull } from "../cards/entity";
-import type { Action, Condition, Sentence, Trigger } from "./sentence";
+import { slug } from "./recipes";
+import { type Action, type Condition, type Sentence, type Trigger, problem } from "./sentence";
 
 interface Choice {
   value: string;
@@ -70,10 +71,16 @@ function clean<T extends object>(o: T): T {
   return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== "")) as T;
 }
 
+/** Which clock "at 16:00" is read on: the server's, which may not be this browser's. */
+function Zone() {
+  const time = useQuery({ queryKey: ["server-time"], queryFn: () => api.get<{ timezone: string }>("/system/time") });
+  return time.data ? <span className="muted">({time.data.timezone}, the server's time)</span> : null;
+}
+
 function TriggerPart({ t, set, devices }: { t: Trigger; set: (t: Trigger) => void; devices: Choice[] }) {
   const kind = (
     <Select aria-label="Trigger type" value={t.type} className="pick-inline" onChange={(_, d) => {
-      const entity = "entity" in t ? t.entity : devices[0]?.value ?? "";
+      const entity = "entity" in t ? t.entity : "";
       set(d.value === "time" ? { type: "time", at: "07:00" } : d.value === "state"
         ? { type: "state", entity, to: "on" } : { type: "numeric_state", entity, below: 10 });
     }}>
@@ -83,7 +90,7 @@ function TriggerPart({ t, set, devices }: { t: Trigger; set: (t: Trigger) => voi
     </Select>
   );
   if (t.type === "time") {
-    return <>When {kind}: <Text label="Time" value={t.at} onChange={(at) => set({ ...t, at })} width={5} /></>;
+    return <>When {kind}: <Text label="Time" value={t.at} onChange={(at) => set({ ...t, at })} width={5} /> <Zone /></>;
   }
   const device = <Pick label="Trigger device" value={t.entity} choices={devices} onChange={(entity) => set({ ...t, entity })} />;
   const forPart = (
@@ -112,7 +119,7 @@ function TriggerPart({ t, set, devices }: { t: Trigger; set: (t: Trigger) => voi
 function ConditionPart({ c, set, devices }: { c: Condition | undefined; set: (c?: Condition) => void; devices: Choice[] }) {
   const kind = (
     <Select aria-label="Condition" value={c?.type ?? "none"} className="pick-inline" onChange={(_, d) => {
-      const entity = c && "entity" in c ? c.entity : devices[0]?.value ?? "";
+      const entity = c && "entity" in c ? c.entity : "";
       set(d.value === "none" ? undefined : d.value === "time" ? { type: "time", after: "08:00", before: "22:00" }
         : d.value === "state" ? { type: "state", entity, state: "on" } : { type: "numeric_state", entity, below: 15 });
     }}>
@@ -140,9 +147,11 @@ function ConditionPart({ c, set, devices }: { c: Condition | undefined; set: (c?
   );
 }
 
-function ActionPart({ a, i, set, remove, choices }: {
+function ActionPart({ a, i, set, remove, choices, only }: {
   a: Action;
   i: number;
+  /** The one step left: an automation needs at least one, so it can be changed but not removed. */
+  only: boolean;
   set: (a: Action) => void;
   remove: () => void;
   choices: ReturnType<typeof useChoices>;
@@ -182,26 +191,42 @@ function ActionPart({ a, i, set, remove, choices }: {
     <li>
       {i === 0 ? "then " : "and "}
       {body}
-      <Button size="small" appearance="transparent" icon={<DismissRegular />} aria-label={`Remove step ${i + 1}`} onClick={remove} />
+      <Button size="small" appearance="transparent" icon={<DismissRegular />} aria-label={`Remove step ${i + 1}`}
+              disabled={only} title={only ? "An automation needs at least one step. Add another first, or change this one." : undefined}
+              onClick={remove} />
     </li>
   );
 }
 
-const NEW_ACTION: Record<Action["type"], (c: ReturnType<typeof useChoices>) => Action> = {
+const NEW_ACTION: Record<Action["type"], () => Action> = {
   notify: () => ({ type: "notify", message: "" }),
-  call: (c) => ({ type: "call", target: c.devices[0]?.value ?? "", command: "turn_on" }),
-  sequence: (c) => ({ type: "sequence", ref: c.routines[0]?.value ?? "" }),
-  script: (c) => ({ type: "script", ref: c.scripts[0]?.value ?? "" }),
+  call: () => ({ type: "call", target: "", command: "turn_on" }),
+  sequence: () => ({ type: "sequence", ref: "" }),
+  script: () => ({ type: "script", ref: "" }),
 };
 
 /** "When UPS on battery switches to on for 2m, only if UPS runtime is below 15, then notify me and run Lab safe shutdown." */
-export function SentenceBuilder({ sentence, onChange }: { sentence: Sentence; onChange: (s: Sentence) => void }) {
+export function SentenceBuilder({ sentence, onChange, deriveId = false }: {
+  sentence: Sentence;
+  onChange: (s: Sentence) => void;
+  /** A new automation takes its id from its name, until it is saved. */
+  deriveId?: boolean;
+}) {
   const choices = useChoices();
   const a = sentence.automation;
-  const update = (patch: Partial<Sentence["automation"]>) => onChange({ automation: clean({ ...a, ...patch }) });
+  // id and name stay in the file even when empty, so the Simple view can still read it back
+  const update = (patch: Partial<Sentence["automation"]>) => {
+    const next = { ...a, ...patch };
+    onChange({ automation: { ...clean(next), id: next.id, name: next.name } });
+  };
+  const missing = problem(sentence);
   const actions = a.actions;
   return (
     <div className="sentence">
+      <Field label="Name" hint={deriveId ? "Shown in the list. The file is named after it." : undefined}>
+        <Input value={a.name} placeholder="Lamps off at night"
+               onChange={(_, d) => update(deriveId ? { name: d.value, id: d.value.trim() ? slug(d.value) : "" } : { name: d.value })} />
+      </Field>
       <p>
         <TriggerPart t={a.triggers[0]} devices={choices.devices} set={(t) => update({ triggers: [t] })} />
         <ConditionPart c={a.conditions?.[0]} devices={choices.devices}
@@ -209,15 +234,16 @@ export function SentenceBuilder({ sentence, onChange }: { sentence: Sentence; on
       </p>
       <ol className="sentence-actions">
         {actions.map((x, i) => (
-          <ActionPart key={i} a={x} i={i} choices={choices}
+          <ActionPart key={i} a={x} i={i} choices={choices} only={actions.length === 1}
                       set={(n) => update({ actions: actions.map((y, j) => (j === i ? n : y)) })}
-                      remove={() => actions.length > 1 && update({ actions: actions.filter((_, j) => j !== i) })} />
+                      remove={() => update({ actions: actions.filter((_, j) => j !== i) })} />
         ))}
       </ol>
+      {missing && <p className="muted" role="status">{missing}</p>}
       <div className="row start">
         {(["notify", "call", "sequence", "script"] as const).map((t) => (
           <Button key={t} size="small" icon={<AddRegular />}
-                  onClick={() => update({ actions: [...actions, NEW_ACTION[t](choices)] })}>
+                  onClick={() => update({ actions: [...actions, NEW_ACTION[t]()] })}>
             {{ notify: "Notify", call: "Control a device", sequence: "Run a routine", script: "Run a script" }[t]}
           </Button>
         ))}

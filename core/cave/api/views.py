@@ -14,6 +14,7 @@ from cave.access.items import get_item
 from cave.access.model import Principal
 from cave.api.deps import client_ip, current_principal, get_db, net
 from cave.api.entities import entity_view
+from cave.clock import local_now
 from cave.config.models import (
     ButtonCard,
     Dashboard,
@@ -89,7 +90,7 @@ def _card(request: Request, p: Principal, card: Any) -> dict[str, Any] | None:
                                          net(request).local_ranges)
     elif isinstance(card, MarkdownCard):
         try:
-            out["text"] = render(card.content, {}, _ViewerReader(request, p), datetime.now().astimezone())
+            out["text"] = render(card.content, {}, _ViewerReader(request, p), local_now())
         except TemplateError as e:
             log.warning("markdown card failed: %s", e)
             out["text"] = CARD_ERROR

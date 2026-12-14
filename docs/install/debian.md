@@ -139,6 +139,10 @@ There's no backup screen yet. The backup script saves everything CAVE needs into
 To test a backup without touching the running system, unpack it into a scratch folder and check the database there: `sudo chown -R "$USER" . && python3 -c "import sqlite3; print(sqlite3.connect('data/cave.db').execute('pragma integrity_check').fetchone())"` should print `('ok',)`.
 The backup holds your passwords and tokens: keep it as private as the machine itself. `secrets/host_key` matters most: it encrypts the device passwords and keys CAVE saves. Without it, those must be entered again.
 
+## Time zone
+
+Automations that run "at 16:00" use the time zone in `.env` (the `TZ` line, for example `TZ=America/Los_Angeles`). `deploy/install.sh` copies it from this machine. If the line is missing, which is the case for an install made before it existed, CAVE uses UTC and an automation set for 16:00 runs at 16:00 UTC. Add the line, then run `docker compose up -d`. Under System, About this CAVE shows the zone and the time CAVE sees.
+
 ## If you're locked out
 
 An Admin can set a new password for anyone in the console. If nobody can sign in, set one from the server. You are asked for the new password twice, and it is never printed or logged:

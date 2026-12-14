@@ -13,6 +13,7 @@ from typing import Any
 from cave.access.items import get_item
 from cave.automation.effects import Effects, Trace
 from cave.automation.engine import Engine
+from cave.clock import local_now
 from cave.config.models import (
     Automation,
     NumericStateTrigger,
@@ -32,8 +33,7 @@ MAX_SEQUENCE_RUNS = 10  # at once, per routine
 Sleep = Callable[[float], Awaitable[None]]
 
 
-def _local_now() -> datetime:
-    return datetime.now().astimezone()
+_local_now = local_now
 
 
 def _in_range(t: NumericStateTrigger, value: str | None) -> bool:
