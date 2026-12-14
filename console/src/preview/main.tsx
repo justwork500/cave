@@ -39,6 +39,7 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   const method = init?.method ?? "GET";
   if (path === "/kasa/scan") return reply(F.kasaScan);
   if (method !== "GET") return reply({ ok: true });
+  if (path.startsWith("/entities/") && path.endsWith("/used-by")) return reply(F.usedBy);
   if (path.startsWith("/items/") && path.endsWith("/assignments")) {
     return reply(F.assignments[path.split("/")[2] ?? ""] ?? []);
   }

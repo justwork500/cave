@@ -222,3 +222,9 @@ export const kasaScan = {
     { mac: "aabbccddee02", host: "192.168.1.42", model: "KS225(US)", added: false, name: null },
   ],
 };
+
+export const usedBy = [
+  { kind: "automation", id: "porch-at-dusk", name: "Porch light at dusk" },
+  { kind: "sequence", id: "lab_safe_shutdown", name: "Lab safe shutdown" },
+  { kind: "dashboard", id: "home", name: "Home" },
+];

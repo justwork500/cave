@@ -415,3 +415,11 @@ pre.output { margin: 0; padding: 10px 12px; font-size: 12px; white-space: pre-wr
 .cell-check { width: 44px; }
 tr[aria-selected="true"] > td { background: var(--accent-tint); }
 tbody tr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* ---- device drawer ---- */
+.mono { font-family: ui-monospace, "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace; font-size: 12px; }
+code.mono { background: none; padding: 0; }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; }
+.fui-DrawerBody.stack { align-content: start; }
