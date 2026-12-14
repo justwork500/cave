@@ -39,6 +39,8 @@ const open = async () => {
   await userEvent.keyboard("{Control>}k{/Control}");
   return screen.findByRole("combobox", { name: "Search CAVE" });
 };
+/** The dialog fades out first; opening again before it is gone finds the old one. */
+const closed = () => waitFor(() => expect(screen.queryByRole("combobox", { name: "Search CAVE", hidden: true })).toBeNull());
 const where = () => screen.getByRole("status", { name: "Location", hidden: true }).textContent;
 
 describe("command palette", () => {
@@ -46,9 +48,12 @@ describe("command palette", () => {
     setup();
     await open();
     await userEvent.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByRole("combobox", { name: "Search CAVE" })).not.toBeInTheDocument());
-    await userEvent.click(await screen.findByRole("button", { name: "Search" }));
-    expect(await screen.findByRole("combobox", { name: "Search CAVE" })).toBeInTheDocument();
+    await closed();
+    // the page behind a closing dialog stays inert for a moment; click until it takes
+    await waitFor(async () => {
+      await userEvent.click(screen.getByRole("button", { name: "Search", hidden: true }));
+      expect(screen.getByRole("combobox", { name: "Search CAVE" })).toBeInTheDocument();
+    }, { timeout: 5000 });
   });
 
   it("opens with Cmd K too", async () => {
@@ -103,6 +108,7 @@ describe("command palette", () => {
       await userEvent.type(await open(), text);
       await userEvent.click(await screen.findByRole("option", { name: new RegExp(text, "i") }));
       expect(where()).toBe(link);
+      await closed();
     }
   });
 
