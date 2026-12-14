@@ -94,8 +94,8 @@ function AccessTab({ entity }: { entity: FullEntity }) {
   const access = useQuery({
     queryKey: ["entity-access", entity.entity_id, who, where],
     queryFn: () => {
-      const q = who ? `?${new URLSearchParams({ as: who, where })}` : "";
-      return api.get<AccessInfo>(`/entities/${encodeURIComponent(entity.entity_id)}/access${q}`);
+      const q = new URLSearchParams(who ? { as: who, where } : {});
+      return api.get<AccessInfo>(`/entities/${encodeURIComponent(entity.entity_id)}/access?${q}`);
     },
     placeholderData: (previous) => previous,
   });
