@@ -11,7 +11,7 @@ import { api, message } from "../api/client";
 import type { Listed, Trace } from "../api/types";
 import { YamlEditor } from "../editor/YamlEditor";
 import { useLeaveGuard } from "./LeaveGuard";
-import { DataTable, DeleteButton, ErrorBar, Page } from "./Page";
+import { DataTable, DeleteButton, ErrorBar, Page, when } from "./Page";
 import { RECIPES, type Recipe } from "./recipes";
 import { SentenceBuilder, useChoices } from "./SentenceBuilder";
 import { fromYaml, toYaml } from "./sentence";
@@ -37,38 +37,66 @@ function RunButton({ kinds, item }: { kinds: Kinds; item: Listed }) {
   );
 }
 
-function List({ kinds, title }: { kinds: Kinds; title: string }) {
-  const list = useQuery({ queryKey: [kinds], queryFn: () => api.get<Listed[]>(`/${kinds}`) });
-  const rows = list.data ?? [];
+interface Row extends Listed {
+  kinds: Kinds;
+}
+interface Run {
+  started_at: string;
+  trace: Trace;
+}
+
+const OUTCOME_WORDS: Record<Trace["outcome"], string> = {
+  finished: "Finished", stopped: "Stopped", failed: "Failed", cancelled: "Cancelled", conditions_not_met: "Conditions not met",
+};
+
+/** Automations and routines in one list: a type column and filter, the last outcome with when it ran. */
+function AutomationList() {
+  const automations = useQuery({ queryKey: ["automations"], queryFn: () => api.get<Listed[]>("/automations") });
+  const sequences = useQuery({ queryKey: ["sequences"], queryFn: () => api.get<Listed[]>("/sequences") });
+  const rows: Row[] = [
+    ...(automations.data ?? []).map((r) => ({ ...r, kinds: "automations" as const })),
+    ...(sequences.data ?? []).map((r) => ({ ...r, kinds: "sequences" as const })),
+  ];
   const last = useQueries({
     queries: rows.map((r) => ({
-      queryKey: ["traces", kinds, r.id],
-      queryFn: () => api.get<{ trace: Trace }[]>(`/${kinds}/${encodeURIComponent(r.id)}/traces`).catch(() => []),
+      queryKey: ["traces", r.kinds, r.id],
+      queryFn: () => api.get<Run[]>(`/${r.kinds}/${encodeURIComponent(r.id)}/traces`).catch(() => [] as Run[]),
       enabled: r.allowed,
     })),
   });
-  const outcome = (r: Listed) => last[rows.indexOf(r)]?.data?.[0]?.trace.outcome.replaceAll("_", " ") ?? "";
+  const latest = (r: Row): Run | undefined => last[rows.indexOf(r)]?.data?.[0];
+  const outcome = (r: Row) => {
+    const run = latest(r);
+    if (!run) return r.allowed ? "Never run" : "";
+    return `${OUTCOME_WORDS[run.trace.outcome]}, ${when(run.started_at)}`;
+  };
   return (
-    <section className="stack">
-      <h2>{title}</h2>
-      <ErrorBar error={list.error} />
-      <DataTable<Listed>
-        label={title}
+    <>
+      <ErrorBar error={automations.error ?? sequences.error} />
+      <DataTable<Row>
+        label="Automations and routines"
         rows={rows}
-        rowKey={(r) => r.id}
+        rowKey={(r) => `${r.kinds}/${r.id}`}
         search={(r) => r.name}
-        filters={[{ id: "failed", label: "Last run failed", test: (r) => outcome(r) === "failed" }]}
+        storageKey="automations"
+        filters={[
+          { id: "automations", label: "Automations", test: (r) => r.kinds === "automations" },
+          { id: "sequences", label: "Routines", test: (r) => r.kinds === "sequences" },
+          { id: "failed", label: "Last run failed", test: (r) => latest(r)?.trace.outcome === "failed" },
+        ]}
         columns={[
           {
             label: "Name",
+            required: true,
             sort: (r) => r.name.toLowerCase(),
-            render: (r) => (r.allowed ? <Link to={`/admin/automations/${kinds}/${r.id}`}>{r.name}</Link> : r.name),
+            render: (r) => (r.allowed ? <Link to={`/admin/automations/${r.kinds}/${r.id}`}>{r.name}</Link> : r.name),
           },
-          { label: "Last run", sort: outcome, render: outcome },
-          { label: "Actions", render: (r) => <RunButton kinds={kinds} item={r} /> },
+          { id: "type", label: "Type", sort: (r) => r.kinds, render: (r) => (r.kinds === "automations" ? "Automation" : "Routine") },
+          { id: "last_run", label: "Last run", sort: (r) => latest(r)?.started_at ?? "", render: outcome },
+          { label: "Actions", required: true, render: (r) => <RunButton kinds={r.kinds} item={r} /> },
         ]}
       />
-    </section>
+    </>
   );
 }
 
@@ -86,8 +114,7 @@ export function Automations() {
         </>
       }
     >
-      <List kinds="automations" title="Automations" />
-      <List kinds="sequences" title="Routines" />
+      <AutomationList />
     </Page>
   );
 }

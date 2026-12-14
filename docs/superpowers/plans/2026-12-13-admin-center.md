@@ -42,8 +42,9 @@ Implements [the admin center design](../specs/2026-12-13-admin-center-design.md)
 
 ## Stage 7: other lists adopt the pattern
 
-- [ ] Automations and routines (one list, a type filter), Scripts, People, Groups, Wall tablets, Who can use what, Audit and Sign-in logs.
-- [ ] Reuse the drawer for People and Wall tablets.
+- [x] Automations and routines as one list with a type filter and the last outcome with its time.
+- [x] Column picker and saved views on Scripts, People, Groups, Wall tablets, Who can use what, API tokens, Dashboards, Audit and Sign-in logs.
+- [ ] Reuse the drawer for People and Wall tablets (not done: their pages edit in place today, and a drawer adds no new information yet; revisit with the Access tab for a person).
 
 ## Stage 8: Overview and docs
 

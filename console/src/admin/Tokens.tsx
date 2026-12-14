@@ -96,6 +96,7 @@ export function Tokens() {
       <ErrorBar error={tokens.error ?? revoke.error} />
       <DataTable<Token>
         label="API tokens"
+        storageKey="tokens"
         rows={tokens.data ?? []}
         rowKey={(t) => t.id}
         search={(t) => t.name}
