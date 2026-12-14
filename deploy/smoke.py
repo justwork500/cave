@@ -100,7 +100,10 @@ def read_secret(path: str) -> str:
         return sh("sudo", "cat", path).strip()
 
 
-def sign_in(c: Client, state: dict[str, str]) -> None:
+def sign_in(c: Client, state: dict[str, Any]) -> None:
+    # an authenticator code works once, so wait for a later 30-second step than the one the first run used
+    while int(time.time() // 30) <= int(state.get("step", 0)):
+        time.sleep(1)
     status, _, body = c.call("POST", "/api/v1/auth/login", {"username": state["username"], "password": state["password"]})
     check("owner signs in with a password", status == 200 and body == {"mfa_required": True}, f"{status} {body}")
     status, _, body = c.call("POST", "/api/v1/auth/mfa", {"code": totp(state["totp"])})
@@ -124,6 +127,7 @@ def first_run(c: Client, state_file: Path) -> None:
     state["totp"] = urllib.parse.parse_qs(urllib.parse.urlparse(body["provisioning_uri"]).query)["secret"][0]
     status, _, body = c.call("POST", "/api/v1/auth/mfa", {"code": totp(state["totp"])})
     check("authenticator proven", status == 200, f"{status} {body}")
+    state["step"] = int(time.time() // 30)  # the step that code belonged to; CAVE refuses a code it has seen
     state_file.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(state_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
