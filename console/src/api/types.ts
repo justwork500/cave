@@ -164,6 +164,12 @@ export interface UsedBy {
   name: string;
 }
 
+/** One recorded value change of a device (GET /entities/{id}/history). */
+export interface HistoryRow {
+  at: string;
+  value: string;
+}
+
 /** Who can control a device, and an optional preview as one person or tablet (GET /entities/{id}/access). */
 export interface AccessInfo {
   items: {

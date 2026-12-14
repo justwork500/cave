@@ -5,6 +5,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 
+from cave import history
 from cave.access.evaluate import can_control, evaluate
 from cave.access.items import get_item
 from cave.access.model import Principal
@@ -131,3 +132,17 @@ def used_by(
         for ident, loaded in config.list(kind)
         if entity_id in loaded.refs.entities
     ]
+
+
+@router.get("/entities/{entity_id}/history")
+def entity_history(
+    entity_id: str, request: Request, p: Annotated[Principal, Depends(current_principal)], limit: int = 100
+) -> list[dict[str, str]]:
+    """The device's recent value changes, newest first (kept 14 days). Same rule as used-by."""
+    if not may_manage(request, p, "section:devices"):
+        raise HTTPException(403, "You don't have access to this.")
+    if get_states(request).entity(entity_id) is None:
+        raise HTTPException(404, "No such device control.")
+    if not can_control(get_db(request), p, entity_id, client_ip(request), net(request).local_ranges):
+        raise HTTPException(403, DENIED)
+    return history.recent(get_db(request), entity_id, max(1, min(limit, 500)))

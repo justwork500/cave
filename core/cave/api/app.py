@@ -13,6 +13,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from cave import history
 from cave.access import netconfig
 from cave.access.items import get_item, seed_builtins
 from cave.api import admin, auth, entities, screens, system, ws
@@ -91,9 +92,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await manager.start()
     kasa_task = asyncio.create_task(app.state.kasa.run())
     integrations_task = asyncio.create_task(app.state.integrations.run())
+    history_task = asyncio.create_task(history.run(app.state.db, app.state.bus))
     try:
         yield
     finally:
+        history_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await history_task
         integrations_task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await integrations_task
