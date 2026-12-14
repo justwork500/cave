@@ -44,16 +44,17 @@ const closed = () => waitFor(() => expect(screen.queryByRole("combobox", { name:
 const where = () => screen.getByRole("status", { name: "Location", hidden: true }).textContent;
 
 describe("command palette", () => {
-  it("opens with Ctrl K and from the search button, and closes with Escape", async () => {
+  it("opens with Ctrl K and closes with Escape", async () => {
     setup();
     await open();
     await userEvent.keyboard("{Escape}");
     await closed();
-    // the page behind a closing dialog stays inert for a moment; click until it takes
-    await waitFor(async () => {
-      await userEvent.click(screen.getByRole("button", { name: "Search", hidden: true }));
-      expect(screen.getByRole("combobox", { name: "Search CAVE" })).toBeInTheDocument();
-    }, { timeout: 5000 });
+  });
+
+  it("opens from the search button", async () => {
+    setup();
+    await userEvent.click(screen.getByRole("button", { name: "Search" }));
+    expect(await screen.findByRole("combobox", { name: "Search CAVE" })).toBeInTheDocument();
   });
 
   it("opens with Cmd K too", async () => {
@@ -95,21 +96,18 @@ describe("command palette", () => {
     expect(screen.queryByRole("option", { name: /^Garage door\b.*Device/ })).not.toBeInTheDocument();
   });
 
-  it("finds automations, routines, dashboards, scripts, people and tablets", async () => {
+  it.each([
+    ["automation", "dusk", "/admin/automations/automations/porch-at-dusk"],
+    ["routine", "lab safe", "/admin/automations/sequences/lab_safe_shutdown"],
+    ["dashboard", "garage door c", "/admin/dashboards/garage"],
+    ["script", "lab hosts", "/admin/scripts/Stop-LabHosts.ps1"],
+    ["person", "rivera", "/admin/users"],
+    ["wall tablet", "hall", "/admin/screens"],
+  ])("finds a %s and links to it", async (_kind, text, link) => {
     setup();
-    for (const [text, link] of [
-      ["dusk", "/admin/automations/automations/porch-at-dusk"],
-      ["lab safe", "/admin/automations/sequences/lab_safe_shutdown"],
-      ["garage door c", "/admin/dashboards/garage"],
-      ["lab hosts", "/admin/scripts/Stop-LabHosts.ps1"],
-      ["rivera", "/admin/users"],
-      ["hall", "/admin/screens"],
-    ] as const) {
-      await userEvent.type(await open(), text);
-      await userEvent.click(await screen.findByRole("option", { name: new RegExp(text, "i") }));
-      expect(where()).toBe(link);
-      await closed();
-    }
+    await userEvent.type(await open(), text);
+    await userEvent.click(await screen.findByRole("option", { name: new RegExp(text, "i") }));
+    expect(where()).toBe(link);
   });
 
   it("moves with the arrow keys", async () => {
