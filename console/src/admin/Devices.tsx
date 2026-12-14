@@ -10,7 +10,7 @@ import { api, message } from "../api/client";
 import type { AccessInfo, EntityView, FullEntity, HistoryRow, Me, UsedBy } from "../api/types";
 import { SWITCHABLE, isFull, stateText, useLiveState } from "../cards/entity";
 import { AddDevice } from "./AddDevice";
-import { DataTable, ErrorBar, Page, when } from "./Page";
+import { DataTable, ErrorBar, Page, RenameDialog, when } from "./Page";
 
 interface Area {
   id: string;
@@ -271,6 +271,14 @@ function Rooms({ areas }: { areas: Area[] }) {
   } });
   const remove = useMutation({ mutationFn: (id: string) => api.del(`/areas/${encodeURIComponent(id)}`),
                                onSuccess: done });
+  const [renaming, setRenaming] = useState<Area | null>(null);
+  const rename = useMutation({
+    mutationFn: ({ id, name: next }: { id: string; name: string }) => api.patch(`/areas/${encodeURIComponent(id)}`, { name: next }),
+    onSuccess: () => {
+      setRenaming(null);
+      done();
+    },
+  });
   return (
     <section className="stack">
       <h2>Rooms</h2>
@@ -278,6 +286,8 @@ function Rooms({ areas }: { areas: Area[] }) {
         {areas.map((a) => (
           <li key={a.id} className="chip">
             {a.name}
+            <Button size="small" appearance="transparent" icon={<EditRegular />}
+                    aria-label={`Rename room ${a.name}`} onClick={() => setRenaming(a)} />
             <Button
               size="small"
               appearance="transparent"
@@ -301,6 +311,10 @@ function Rooms({ areas }: { areas: Area[] }) {
         </Button>
       </form>
       <ErrorBar error={add.error ?? remove.error} />
+      {renaming && (
+        <RenameDialog what="room" current={renaming.name} pending={rename.isPending} error={rename.error}
+                      onSave={(n) => rename.mutate({ id: renaming.id, name: n })} onClose={() => setRenaming(null)} />
+      )}
     </section>
   );
 }

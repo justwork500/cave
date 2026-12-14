@@ -1,5 +1,5 @@
 import {
-  Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, DialogTrigger,
+  Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, DialogTrigger, Field, Input,
   MessageBar, MessageBarActions, MessageBarBody,
 } from "@fluentui/react-components";
 import { type ReactNode, useState } from "react";
@@ -96,4 +96,41 @@ export function when(iso: string | null, now = new Date()): string {
   if (sameDay(d, yesterday)) return `Yesterday ${time}`;
   const year = d.getFullYear() === now.getFullYear() ? "" : ` ${d.getFullYear()}`;
   return `${d.getDate()} ${MONTHS[d.getMonth()] ?? ""}${year}, ${time}`;
+}
+
+/** One question: the new name. Used wherever something can be renamed, so renaming always looks the same. */
+export function RenameDialog({ what, current, pending, error, onSave, onClose }: {
+  what: string;
+  current: string;
+  pending: boolean;
+  error: unknown;
+  onSave: (name: string) => void;
+  onClose: () => void;
+}) {
+  const [name, setName] = useState(current);
+  const changed = name.trim() !== "" && name.trim() !== current;
+  return (
+    <Dialog open onOpenChange={(_, d) => !d.open && onClose()}>
+      <DialogSurface>
+        <form onSubmit={(e) => {
+          e.preventDefault();
+          if (changed) onSave(name.trim());
+        }}>
+          <DialogBody>
+            <DialogTitle>Rename {what}</DialogTitle>
+            <DialogContent className="stack">
+              <Field label="Name">
+                <Input value={name} autoFocus onChange={(_, d) => setName(d.value)} />
+              </Field>
+              <ErrorBar error={error} />
+            </DialogContent>
+            <DialogActions>
+              <Button onClick={onClose}>Cancel</Button>
+              <Button appearance="primary" type="submit" disabled={!changed || pending}>Rename</Button>
+            </DialogActions>
+          </DialogBody>
+        </form>
+      </DialogSurface>
+    </Dialog>
+  );
 }

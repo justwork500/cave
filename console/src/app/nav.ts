@@ -50,6 +50,7 @@ export const AREAS: Area[] = [
     title: "System",
     items: [
       { path: "/admin/system", title: "Network and certificate", section: "section:system" },
+      { path: "/admin/system/about", title: "About this CAVE", section: "section:system" },
       { path: "/admin/audit", title: "Audit log", section: "section:audit" },
       { path: "/admin/signins", title: "Sign-in log", section: "section:signin_log" },
     ],

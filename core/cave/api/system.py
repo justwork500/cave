@@ -1,5 +1,6 @@
 """System API: local network ranges and trusted proxies, the HTTPS certificate, and MQTT status."""
 
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -15,7 +16,7 @@ from cave.access.model import Principal
 from cave.api.admin import _actor, _require
 from cave.api.deps import client_ip, current_principal, get_db, net
 from cave.integrations.mqtt.client import MqttService
-from cave.state import EventBus
+from cave.state import EventBus, StateMachine
 
 router = APIRouter(prefix="/api/v1/system")
 Caller = Annotated[Principal, Depends(current_principal)]
@@ -28,6 +29,31 @@ class Networks(BaseModel):
 
 def _out(cfg: netconfig.NetConfig) -> dict[str, list[str]]:
     return {"local_ranges": list(cfg.local_ranges), "trusted_proxies": list(cfg.trusted_proxies)}
+
+
+@router.get("/about")
+def get_about(request: Request, p: Caller) -> dict[str, Any]:
+    """What is running: version, uptime, how much is stored, and what is connected. Read-only; no secrets."""
+    _require(request, p, "section:system")
+    db = get_db(request)
+    started: datetime = request.app.state.started_at
+    path: Path = request.app.state.settings.db_path
+
+    def count(table: str) -> int:
+        return int(db.execute(f"SELECT COUNT(*) AS n FROM {table}").fetchone()["n"])  # fixed names, never input
+
+    states: StateMachine = request.app.state.states
+    return {
+        "version": request.app.version,
+        "started_at": started.isoformat(),
+        "uptime_seconds": int((datetime.now(UTC) - started).total_seconds()),
+        "database_bytes": path.stat().st_size if path.exists() else 0,
+        "devices": len(states.entities()),
+        "people": count("users"),
+        "groups": count("user_groups"),
+        "wall_tablets": count("screens"),
+        "config_errors": len(request.app.state.config.errors),
+    }
 
 
 @router.get("/networks")

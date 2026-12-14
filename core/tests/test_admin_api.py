@@ -96,3 +96,31 @@ def test_group_membership_grants_access(app, client, users, garage):
     assert sam.post("/api/v1/entities/cover.garage_door/commands/open", json={}).status_code == 403
     client.put(f"/api/v1/groups/{g['id']}/members", json=[users.sam.id])
     assert sam.post("/api/v1/entities/cover.garage_door/commands/open", json={}).status_code == 202
+
+
+def test_rename_group_and_screen_are_audited_with_old_and_new(app, client, users):
+    from datetime import UTC, datetime
+
+    from cave import audit
+    from cave.auth import screens
+    from tests.conftest import sign_in
+
+    c = sign_in(client, "admin", "pw-admin-1234", users.admin_totp)
+    g = c.post("/api/v1/groups", json={"name": "Kids"}).json()
+    assert c.patch(f"/api/v1/groups/{g['id']}", json={"name": "Children"}).json()["name"] == "Children"
+    assert c.patch("/api/v1/groups/nope", json={"name": "x"}).status_code == 404
+    screens.create(app.state.db, "test", "Hall", datetime(2026, 1, 1, tzinfo=UTC), screen_id="hall")
+    assert c.patch("/api/v1/screens/hall", json={"name": "Hallway"}).json()["name"] == "Hallway"
+    assert c.patch("/api/v1/screens/nope", json={"name": "x"}).status_code == 404
+    log = {e["action"]: e for e in audit.list_entries(app.state.db, 1000)}
+    assert log["group.rename"]["old"] == {"name": "Kids"} and log["group.rename"]["new"] == {"name": "Children"}
+    assert log["screen.rename"]["old"] == {"name": "Hall"} and log["screen.rename"]["new"] == {"name": "Hallway"}
+
+
+def test_about_needs_the_system_section(app, client, users):
+    from tests.conftest import sign_in
+
+    c = sign_in(client, "admin", "pw-admin-1234", users.admin_totp)
+    about = c.get("/api/v1/system/about").json()
+    assert about["version"] and about["uptime_seconds"] >= 0 and about["people"] >= 1
+    assert "password" not in str(about).lower()

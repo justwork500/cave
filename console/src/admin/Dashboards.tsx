@@ -3,7 +3,8 @@ import {
 } from "@fluentui/react-components";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { parseDocument } from "yaml";
+import { useNavigate, useParams } from "react-router";
 import { api } from "../api/client";
 import type { DashboardView, Listed } from "../api/types";
 import { YamlEditor } from "../editor/YamlEditor";
@@ -13,11 +14,39 @@ import { load, save as savePref } from "../app/prefs";
 import { Builder } from "./builder/Builder";
 import { type Draft, hasComments, parseDraft, writeDraft } from "./builder/model";
 import { useLeaveGuard } from "./LeaveGuard";
-import { DataTable, DeleteButton, ErrorBar, Page } from "./Page";
+import { DataTable, DeleteButton, ErrorBar, Page, RenameDialog } from "./Page";
 
 /** "Garage tablet" → "garage_tablet": the file name the server accepts. */
 export const slugOf = (name: string) =>
   name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 64);
+
+/** The dashboard's file with a new title; comments and layout in it are kept. */
+export function withTitle(yaml: string, name: string): string {
+  const doc = parseDocument(yaml);
+  doc.setIn(["dashboard", "title"], name);
+  return doc.toString();
+}
+
+/** Renaming changes the title people see, not the file name: links, access and the default dashboard stay as they are. */
+function useRename(slug: string, onDone: () => void) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (name: string) => {
+      const doc = await api.get<{ name: string; yaml: string }>(`/dashboards/${encodeURIComponent(slug)}`);
+      await api.put(`/dashboards/${encodeURIComponent(slug)}`, { yaml: withTitle(doc.yaml, name) });
+    },
+    onSuccess: async () => {
+      await client.invalidateQueries();
+      onDone();
+    },
+  });
+}
+
+function RenameDashboard({ slug, name, onClose }: { slug: string; name: string; onClose: () => void }) {
+  const rename = useRename(slug, onClose);
+  return <RenameDialog what="dashboard" current={name} pending={rename.isPending} error={rename.error}
+                       onSave={(n) => rename.mutate(n)} onClose={onClose} />;
+}
 
 const starter = (name: string) => `dashboard:
   title: ${JSON.stringify(name)}
@@ -34,6 +63,7 @@ export function Dashboards() {
   const navigate = useNavigate();
   const list = useQuery({ queryKey: ["dashboards"], queryFn: () => api.get<Listed[]>("/dashboards") });
   const [name, setName] = useState("");
+  const [renaming, setRenaming] = useState<Listed | null>(null);
   const slug = slugOf(name);
   const create = useMutation({
     // create=true: the server refuses rather than replacing a dashboard with the same name
@@ -46,6 +76,7 @@ export function Dashboards() {
   return (
     <Page
       title="Dashboards"
+      lead="A dashboard is a page of controls for the people or wall tablets you give it to."
       commands={
         <form className="row start" onSubmit={(e) => {
           e.preventDefault();
@@ -70,14 +101,27 @@ export function Dashboards() {
             label: "Actions",
             render: (d) => (
               <span className="row start">
-                {d.allowed && <Link to={dashboardPath(`dashboard:${d.id}`)}>Open</Link>}
-                <Link to={`/admin/dashboards/${d.id}`} aria-label={`Edit ${d.name}`}>Edit</Link>
-                <Link to={`/admin/access#dashboard:${d.id}`} aria-label={`Access for ${d.name}`}>Access</Link>
+                {d.allowed && (
+                  <Button size="small" onClick={() => navigate(dashboardPath(`dashboard:${d.id}`))}
+                          aria-label={`View ${d.name} as a user sees it`}>
+                    View
+                  </Button>
+                )}
+                <Button size="small" onClick={() => navigate(`/admin/dashboards/${d.id}`)}
+                        aria-label={`Edit the layout of ${d.name}`}>
+                  Edit layout
+                </Button>
+                <Button size="small" onClick={() => setRenaming(d)} aria-label={`Rename ${d.name}`}>Rename</Button>
+                <Button size="small" onClick={() => navigate(`/admin/access#dashboard:${d.id}`)}
+                        aria-label={`Choose who can use ${d.name}`}>
+                  Who can use it
+                </Button>
               </span>
             ),
           },
         ]}
       />
+      {renaming && <RenameDashboard slug={renaming.id} name={renaming.name} onClose={() => setRenaming(null)} />}
     </Page>
   );
 }
@@ -102,6 +146,7 @@ export function DashboardEditor() {
   const shown = draft && mode !== "yaml" ? "visual" : "yaml";
   const unsaved = text !== undefined && text !== doc.data?.yaml;
   const guard = useLeaveGuard(unsaved);
+  const [renaming, setRenaming] = useState(false);
   const preview = useQuery({
     queryKey: ["dashboards", slug, "view"],
     queryFn: () => api.get<DashboardView>(`/dashboards/${encodeURIComponent(slug)}/view`),
@@ -141,7 +186,11 @@ export function DashboardEditor() {
             {shown === "yaml" ? "Save and preview" : "Save"}
           </Button>
           <Button disabled={!unsaved} onClick={() => setText(undefined)}>Discard</Button>
-          <Link to={`/admin/access#dashboard:${slug}`}>Access</Link>
+          <Button disabled={!doc.data || unsaved} onClick={() => setRenaming(true)}
+                  title={unsaved ? "Save or discard your changes first" : undefined}>
+            Rename
+          </Button>
+          <Button onClick={() => navigate(`/admin/access#dashboard:${slug}`)}>Who can use it</Button>
           {doc.data && (
             <DeleteButton what="dashboard" name={doc.data.name} pending={remove.isPending}
                           onDelete={() => remove.mutate()} />
@@ -169,6 +218,7 @@ export function DashboardEditor() {
         </div>
       )}
       {guard.dialog}
+      {renaming && doc.data && <RenameDashboard slug={slug} name={doc.data.name} onClose={() => setRenaming(false)} />}
       <Dialog open={waiting !== undefined} onOpenChange={(_, d) => !d.open && setWaiting(undefined)}>
         <DialogSurface>
           <DialogBody>

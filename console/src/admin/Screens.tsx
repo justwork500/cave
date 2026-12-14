@@ -8,7 +8,7 @@ import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { api } from "../api/client";
-import { DataTable, ErrorBar, Page, when } from "./Page";
+import { DataTable, ErrorBar, Page, RenameDialog, when } from "./Page";
 
 export interface Screen {
   id: string;
@@ -190,6 +190,15 @@ export function Screens() {
   const [adding, setAdding] = useState(false);
   const [open, setOpen] = useState<Screen | null>(null);
   const [acting, setActing] = useState<{ screen: Screen; verb: "approve" | "revoke" } | null>(null);
+  const [renaming, setRenaming] = useState<Screen | null>(null);
+  const client = useQueryClient();
+  const rename = useMutation({
+    mutationFn: ({ id, name }: { id: string; name: string }) => api.patch(`/screens/${encodeURIComponent(id)}`, { name }),
+    onSuccess: async () => {
+      setRenaming(null);
+      await client.invalidateQueries({ queryKey: ["screens"] });
+    },
+  });
 
   return (
     <Page
@@ -223,6 +232,7 @@ export function Screens() {
             render: (s) => (
               <div className="row start">
                 <Button size="small" icon={<EditRegular />} aria-label={`Open ${s.name}`} onClick={() => setOpen(s)} />
+                <Button size="small" aria-label={`Rename ${s.name}`} onClick={() => setRenaming(s)}>Rename</Button>
                 {s.status === "pending" && s.fingerprint && (
                   <Button size="small" aria-label={`Approve ${s.name}`}
                           onClick={() => setActing({ screen: s, verb: "approve" })}>
@@ -244,6 +254,10 @@ export function Screens() {
       {open && (
         <ScreenDrawer screen={open} onClose={() => setOpen(null)}
                       onAct={(verb) => { setActing({ screen: open, verb }); setOpen(null); }} />
+      )}
+      {renaming && (
+        <RenameDialog what="wall tablet" current={renaming.name} pending={rename.isPending} error={rename.error}
+                      onSave={(n) => rename.mutate({ id: renaming.id, name: n })} onClose={() => setRenaming(null)} />
       )}
       {acting && <Confirm {...acting} onClose={() => setActing(null)} />}
     </Page>

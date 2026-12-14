@@ -169,6 +169,24 @@ def post_group(body: NewGroup, request: Request, p: Caller) -> dict[str, Any]:
     return {"id": group_id, "name": body.name, "members": []}
 
 
+@router.patch("/groups/{group_id}")
+def rename_group(group_id: str, body: NewGroup, request: Request, p: Caller) -> dict[str, Any]:
+    _require(request, p, "section:users")
+    db = get_db(request)
+    row = db.execute("SELECT name FROM user_groups WHERE id=?", (group_id,)).fetchone()
+    if row is None:
+        raise HTTPException(404, "No such group.")
+    try:
+        db.execute("UPDATE user_groups SET name=? WHERE id=?", (body.name, group_id))
+    except Exception as e:
+        if "UNIQUE" in str(e):
+            raise HTTPException(409, "A group with that name exists.") from e
+        raise
+    audit.record(db, _actor(p), "group.rename", f"group:{group_id}", {"name": row["name"]}, {"name": body.name})
+    _access_changed(request)  # open consoles re-read group names
+    return {"id": group_id, "name": body.name, "members": _members(request, group_id)}
+
+
 @router.put("/groups/{group_id}/members")
 def put_members(group_id: str, members: list[str], request: Request, p: Caller) -> dict[str, Any]:
     _require(request, p, "section:users")

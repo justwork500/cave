@@ -16,7 +16,7 @@ export function App() {
   return (
     <ThemeContext.Provider value={{ theme, setTheme }}>
       <QueryClientProvider client={client}>
-        <FluentProvider theme={themes[theme]} className="root" data-theme={theme}>
+        <FluentProvider theme={themes[theme]} className={`root theme-${theme}`} data-theme={theme}>
           <RouterProvider router={router} />
         </FluentProvider>
       </QueryClientProvider>

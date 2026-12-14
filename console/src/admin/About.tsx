@@ -1,0 +1,63 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router";
+import { api } from "../api/client";
+import { ErrorBar, Page, when } from "./Page";
+
+interface About {
+  version: string;
+  started_at: string;
+  uptime_seconds: number;
+  database_bytes: number;
+  devices: number;
+  people: number;
+  groups: number;
+  wall_tablets: number;
+  config_errors: number;
+}
+
+export function uptimeText(seconds: number): string {
+  const d = Math.floor(seconds / 86400), h = Math.floor((seconds % 86400) / 3600), m = Math.floor((seconds % 3600) / 60);
+  if (d > 0) return `${d} day${d === 1 ? "" : "s"}, ${h} h`;
+  if (h > 0) return `${h} h ${m} min`;
+  return `${m} min`;
+}
+
+const size = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
+
+/** What this CAVE is: version, how long it has been up, how much it holds, and how to back it up. */
+export function AboutCave() {
+  const about = useQuery({ queryKey: ["about"], queryFn: () => api.get<About>("/system/about") });
+  const a = about.data;
+  return (
+    <Page title="About this CAVE" lead="What is running, how much it holds, and how to keep it safe.">
+      <ErrorBar error={about.error} />
+      {a && (
+        <section className="stack">
+          <dl className="facts">
+            <dt>Version</dt><dd>{a.version}</dd>
+            <dt>Running since</dt><dd>{when(a.started_at)} ({uptimeText(a.uptime_seconds)})</dd>
+            <dt>Devices</dt><dd>{a.devices}</dd>
+            <dt>People</dt><dd>{a.people}</dd>
+            <dt>Groups</dt><dd>{a.groups}</dd>
+            <dt>Wall tablets</dt><dd>{a.wall_tablets}</dd>
+            <dt>Database size</dt><dd>{size(a.database_bytes)}</dd>
+            <dt>Config files</dt>
+            <dd>
+              {a.config_errors === 0
+                ? "Every file loaded."
+                : <Link to="/admin/system">{a.config_errors} file{a.config_errors === 1 ? "" : "s"} didn't load</Link>}
+            </dd>
+          </dl>
+        </section>
+      )}
+      <section className="stack">
+        <h2>Backup</h2>
+        <p>
+          CAVE keeps everything in the <code>data</code>, <code>config</code> and <code>secrets</code> folders and the{" "}
+          <code>.env</code> file next to <code>compose.yaml</code>. On the server, <code>deploy/backup.sh</code> makes a
+          single archive of them. The Debian install guide has the restore steps.
+        </p>
+      </section>
+    </Page>
+  );
+}
