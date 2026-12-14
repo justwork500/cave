@@ -3,6 +3,7 @@
 
 import argparse
 import asyncio
+import getpass
 import json
 import ssl
 import sys
@@ -14,7 +15,9 @@ import uvicorn
 from cave import tls
 from cave.api.app import create_app
 from cave.api.setup import ensure_setup_code
+from cave.auth.users import reset_password
 from cave.config.models import schema_files
+from cave.db import Database
 from cave.envconfig import cert_names, cert_paths, settings_from_env
 
 
@@ -32,7 +35,13 @@ def main(argv: list[str] | None = None) -> None:
     schemas.add_argument("--out", type=Path, default=Path(__file__).resolve().parents[2] / "schemas")
     health = sub.add_parser("health", help="Exit 0 if CAVE on this machine answers its health check")
     health.add_argument("--port", type=int, default=8443)
+    reset = sub.add_parser("reset-password", help="Set a new password for a user who is locked out (run on the server)")
+    reset.add_argument("username")
+    reset.add_argument("--data", type=Path, default=Path("data"))
     args = parser.parse_args(argv)
+
+    if args.command == "reset-password":
+        sys.exit(_reset_password(args.username, args.data))
 
     if args.command == "health":
         sys.exit(0 if _healthy(args.port) else 1)
@@ -64,6 +73,34 @@ def main(argv: list[str] | None = None) -> None:
         asyncio.run(server.serve(), loop_factory=asyncio.SelectorEventLoop)
     else:
         server.run()
+
+
+MIN_PASSWORD = 12
+
+
+def _reset_password(username: str, data: Path) -> int:
+    """Asks for the new password twice (it is never printed, logged or taken from the command line)."""
+    db_path = data / "cave.db"
+    if not db_path.exists():
+        print(f"No CAVE database at {db_path}. Use --data to point at CAVE's data folder.", file=sys.stderr)
+        return 1
+    db = Database.open(db_path)
+    try:
+        if db.execute("SELECT 1 FROM users WHERE username=?", (username,)).fetchone() is None:
+            print(f"There is no user named {username!r}.", file=sys.stderr)
+            return 1
+        password = getpass.getpass("New password: ")
+        if password != getpass.getpass("New password again: "):
+            print("The passwords don't match. Nothing was changed.", file=sys.stderr)
+            return 1
+        if len(password) < MIN_PASSWORD:
+            print(f"Use at least {MIN_PASSWORD} characters. Nothing was changed.", file=sys.stderr)
+            return 1
+        reset_password(db, "cli", username, password)
+    finally:
+        db.close()
+    print(f"Password changed for {username}. They were signed out everywhere and any sign-in lockout was cleared.")
+    return 0
 
 
 def _healthy(port: int) -> bool:

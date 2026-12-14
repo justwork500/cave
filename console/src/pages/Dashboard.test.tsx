@@ -82,6 +82,25 @@ describe("the actions dashboard", () => {
     expect(screen.getByRole("button", { name: /Open gate/ })).toBeDisabled();
   });
 
+  it("says a device that no longer exists is not found, not Restricted", async () => {
+    setNarrow(false);
+    const gone = { entity_id: "switch.kasa_lamp", name: "switch.kasa_lamp", area_id: null, missing: true };
+    const view = structuredClone(VIEW);
+    view.views[0]!.sections[0]!.cards.push(
+      { type: "tile", w: 3, h: 1, entity: gone, tap_action: "toggle", locked: false } as never,
+      { type: "gauge", w: 3, h: 1, entity: { ...gone, entity_id: "sensor.gone", name: "sensor.gone" }, min: 0, max: 1,
+        severity: null, locked: false } as never,
+    );
+    show({ "GET /dashboards/home/view": view });
+    await screen.findByRole("heading", { name: "Outside" });
+    const tile = screen.getByText("switch.kasa_lamp").closest(".tile") as HTMLElement;
+    expect(within(tile).getByText("Device not found")).toBeInTheDocument();
+    expect(within(tile).queryByText("Restricted")).not.toBeInTheDocument();
+    expect(within(tile).queryByRole("button")).not.toBeInTheDocument();
+    const gauge = screen.getByText("sensor.gone").closest(".tile") as HTMLElement;
+    expect(within(gauge).getByText("Device not found")).toBeInTheDocument();
+  });
+
   it("toggles through the command API and follows live state", async () => {
     setNarrow(false);
     const { calls, live } = show({ "POST /entities/light.porch/commands/toggle": [202, { accepted: true }] });

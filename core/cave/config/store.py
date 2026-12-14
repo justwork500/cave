@@ -16,7 +16,7 @@ from typing import Any, Literal
 
 from cave import audit
 from cave.access.evaluate import AccessDenied, assert_can_save, can_run_script, evaluate
-from cave.access.items import ensure_item, get_item, set_item_entities
+from cave.access.items import ensure_item, get_item, remove_item, set_item_entities
 from cave.access.model import Principal
 from cave.access.network import IPAddress
 from cave.config.models import (
@@ -277,3 +277,4 @@ class ConfigStore:
         audit.record(self.db, f"{p.kind}:{p.id}", "config.delete", f"config:{FOLDERS[kind]}/{ident}.yaml", old_text)
         self._loaded.pop((kind, ident), None)
         self.errors.pop(f"{FOLDERS[kind]}/{ident}.yaml", None)
+        remove_item(self.db, f"{p.kind}:{p.id}", item_id(kind, ident))  # a file made later under this name starts fresh

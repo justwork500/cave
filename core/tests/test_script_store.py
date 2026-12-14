@@ -1,5 +1,5 @@
 from cave import audit
-from cave.access.items import get_item, set_assignments
+from cave.access.items import get_assignments, get_item, set_assignments
 from tests.conftest import lan_client, sign_in
 
 PLAIN = "#!/usr/bin/env bash\n# cave:\n#   name: Disk report\necho '{\"ok\": true}'\n"
@@ -83,9 +83,11 @@ def test_save_keeps_bytes_and_audits_old_and_new(app, users):
     assert got["language"] == "bash" and got["header"]["name"] == "Disk report" and got["text"] == crlf
 
 
-def test_delete_keeps_item(app, users):
+def test_delete_forgets_item(app, users):
     c = as_admin(app, users)
     c.put("/api/v1/scripts/disk.sh", json={"text": PLAIN})
     set_assignments(app.state.db, "test", "script:disk.sh", [("role", "household")])
     assert c.delete("/api/v1/scripts/disk.sh").status_code == 204
-    assert get_item(app.state.db, "script:disk.sh") is not None and app.state.scripts.get("disk.sh") is None
+    assert get_item(app.state.db, "script:disk.sh") is None and app.state.scripts.get("disk.sh") is None
+    c.put("/api/v1/scripts/disk.sh", json={"text": PLAIN})  # a new script under the old name starts from the defaults
+    assert get_assignments(app.state.db, "script:disk.sh") == []

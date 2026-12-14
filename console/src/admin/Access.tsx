@@ -126,10 +126,15 @@ export function Access() {
     onSuccess: (list, { item }) => client.setQueryData(["assignments", item.id], list),
   });
 
+  const forget = useMutation({
+    mutationFn: (item: Item) => api.del(`/items/${encodeURIComponent(item.id)}`),
+    onSuccess: (_, item) => client.setQueryData<Item[]>(["items"], (old) => old?.filter((i) => i.id !== item.id)),
+  });
+
   return (
     <Page title="Who can use what" lead="Anything on a dashboard can be used by everyone who can open that dashboard.">
 
-      <ErrorBar error={items.error ?? patch.error ?? assign.error} />
+      <ErrorBar error={items.error ?? patch.error ?? assign.error ?? forget.error} />
       {undo && patch.isSuccess && (
         <UndoBar
           text={`${FIELD_NAME[undo.field]} for ${undo.item.name} changed.`}
@@ -158,7 +163,17 @@ export function Access() {
           {
             label: "Item",
             sort: (i) => i.name.toLowerCase(),
-            render: (i) => <>{i.name}<span className="sub">{TYPE[i.kind]}{i.missing && " · file deleted"}</span></>,
+            render: (i) => (
+              <>
+                {i.name}
+                <span className="sub">{TYPE[i.kind]}{i.missing && " · file deleted"}</span>
+                {i.missing && (
+                  <Button size="small" appearance="subtle" aria-label={`Forget ${i.name}`} onClick={() => forget.mutate(i)}>
+                    Forget its settings
+                  </Button>
+                )}
+              </>
+            ),
           },
           {
             label: "Who can use it",

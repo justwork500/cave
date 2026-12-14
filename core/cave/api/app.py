@@ -6,6 +6,7 @@ import logging
 import os
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -107,7 +108,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 def create_app(settings: Settings) -> FastAPI:
-    app = FastAPI(title="CAVE", version="0.1.0", lifespan=lifespan)
+    # the API description is for developers, not for whoever can reach the port: no /docs, /redoc or /openapi.json
+    app = FastAPI(title="CAVE", version="0.1.0", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.settings = settings
     app.state.mqtt = None
     app.state.mqtt_error = None
@@ -122,6 +124,7 @@ def create_app(settings: Settings) -> FastAPI:
     netconfig.seed(app.state.db, settings)
     app.state.credentials = Credentials(app.state.db, load_host_key(settings.db_path))
     app.state.pending_mfa = {}
+    app.state.clock = lambda: datetime.now(UTC)  # what time sign-in codes are checked against (tests move it)
     app.state.bus = EventBus()
     app.state.states = StateMachine(app.state.bus)
     app.state.kasa = KasaService(app.state.db, app.state.states)

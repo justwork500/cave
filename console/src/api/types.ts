@@ -32,7 +32,16 @@ export interface RestrictedEntity {
   restricted: true;
 }
 
-export type EntityView = FullEntity | RestrictedEntity;
+/** A device a dashboard names that CAVE no longer knows (removed, or its integration isn't set up). */
+export interface MissingEntity {
+  entity_id: string;
+  name: string;
+  area_id: string | null;
+  missing: true;
+  restricted?: undefined;
+}
+
+export type EntityView = FullEntity | RestrictedEntity | MissingEntity;
 
 interface CardBase {
   w: number;

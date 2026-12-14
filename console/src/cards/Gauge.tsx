@@ -1,6 +1,6 @@
-import { LockClosedRegular } from "@fluentui/react-icons";
+import { LockClosedRegular, WarningRegular } from "@fluentui/react-icons";
 import type { GaugeCard } from "../api/types";
-import { isFull, stateText, useLiveState } from "./entity";
+import { isFull, isMissing, stateText, useLiveState } from "./entity";
 import { CardIcon } from "./look";
 
 const LEVELS: Record<string, { label: string; colour: string }> = {
@@ -19,6 +19,16 @@ export function Gauge({ card }: { card: GaugeCard }) {
   const { state, attributes } = useLiveState(card.entity);
   const name = card.label || card.entity.name;
   const title = <span className="tile-name"><CardIcon name={card.icon} />{name}</span>;
+  if (isMissing(card.entity)) {
+    return (
+      <div className="tile locked">
+        {title}
+        <span className="tile-state">
+          <WarningRegular aria-hidden /> Device not found
+        </span>
+      </div>
+    );
+  }
   if (!isFull(card.entity)) {
     return (
       <div className="tile locked">

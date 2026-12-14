@@ -4,10 +4,11 @@ import {
 import { PlayRegular } from "@fluentui/react-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { api, message } from "../api/client";
 import { YamlEditor } from "../editor/YamlEditor";
 import { useLeaveGuard } from "./LeaveGuard";
+import { slugOf } from "./Dashboards";
 import { DataTable, ErrorBar, Page, when } from "./Page";
 
 interface Param {
@@ -47,6 +48,33 @@ interface Listed {
   last_outcome: string | null;
 }
 
+/** A new script: the header CAVE reads, and a few lines that work, in the chosen language. */
+export function starterScript(language: Script["language"], name: string): string {
+  const title = JSON.stringify(name);
+  if (language === "ps1") {
+    return `<#
+cave:
+  name: ${title}
+#>
+@{ status = "ok" } | ConvertTo-Json -Compress
+`;
+  }
+  if (language === "py") {
+    return `#!/usr/bin/env python3
+# cave:
+#   name: ${title}
+import json
+print(json.dumps({"status": "ok"}))
+`;
+  }
+  return `#!/usr/bin/env bash
+# cave:
+#   name: ${title}
+set -euo pipefail
+echo '{"status":"ok"}'
+`;
+}
+
 const runs = (file: string) => api.get<Run[]>(`/scripts/${encodeURIComponent(file)}/runs`);
 
 /** The Scripts page: every script with its language and how its last run ended. */
@@ -55,11 +83,41 @@ export function Scripts() {
     queryKey: ["scripts"],
     queryFn: () => api.get<Listed[]>("/scripts"),
   });
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const [name, setName] = useState("");
+  const [language, setLanguage] = useState<Script["language"]>("py");
+  const slug = slugOf(name);
+  const file = `${slug}.${language}`;
+  const create = useMutation({
+    // create=true: the server refuses rather than replacing a script with the same file name
+    mutationFn: () => api.put(`/scripts/${encodeURIComponent(file)}?create=true`, { text: starterScript(language, name.trim()) }),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: ["scripts"] });
+      navigate(`/admin/scripts/${encodeURIComponent(file)}`);
+    },
+  });
   const rows = list.data ?? [];
   const outcome = (file: string) => rows.find((r) => r.file === file)?.last_outcome ?? "";
   return (
-    <Page title="Scripts">
-      <ErrorBar error={list.error} />
+    <Page
+      title="Scripts"
+      commands={
+        <form className="row start" onSubmit={(e) => {
+          e.preventDefault();
+          create.mutate();
+        }}>
+          <Input aria-label="New script name" placeholder="New script" value={name}
+                 onChange={(_, d) => setName(d.value)} />
+          <Select aria-label="New script language" value={language}
+                  onChange={(_, d) => setLanguage(d.value as Script["language"])}>
+            {(["py", "ps1", "sh"] as const).map((l) => <option key={l} value={l}>{LANGUAGE[l]}</option>)}
+          </Select>
+          <Button appearance="primary" type="submit" disabled={!slug || create.isPending}>Create script</Button>
+        </form>
+      }
+    >
+      <ErrorBar error={list.error ?? create.error} />
       <DataTable<Listed>
         label="Scripts"
         storageKey="scripts"

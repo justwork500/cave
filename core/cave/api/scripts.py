@@ -75,11 +75,15 @@ def get_script(file: str, request: Request, p: Caller) -> dict[str, Any]:
 
 
 @router.put("/{file}")
-def put_script(file: str, body: ScriptBody, request: Request, p: Caller) -> dict[str, Any]:
+def put_script(
+    file: str, body: ScriptBody, request: Request, p: Caller, create: bool = False
+) -> dict[str, Any]:
     _require(request, p, "section:scripts")
     _may_manage(request, p, _name(file))
     try:
-        return _out(scripts(request).save(file, body.text, p))
+        return _out(scripts(request).save(file, body.text, p, create=create))
+    except FileExistsError as e:
+        raise HTTPException(409, "A script with that name already exists.") from e
     except ConfigError as e:
         raise HTTPException(422, str(e)) from e
     except AccessDenied as e:

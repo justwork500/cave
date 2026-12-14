@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from cave.api.setup import ensure_setup_code
 from cave.auth.users import create_user
-from tests.conftest import lan_client, sign_in
+from tests.conftest import lan_client, sign_in, step_totp
 
 PW = "a-long-owner-password"
 
@@ -83,7 +83,7 @@ def test_operator_without_totp_enrolls_at_login(app, users):
     assert r.json() == {"mfa_required": True, "mfa_setup": True}
     setup = c.post("/api/v1/auth/mfa/setup").json()
     assert len(setup["recovery_codes"]) == 10
-    assert c.post("/api/v1/auth/mfa", json={"code": pyotp.parse_uri(setup["provisioning_uri"]).now()}).status_code == 200
+    assert c.post("/api/v1/auth/mfa", json={"code": step_totp(app, setup["provisioning_uri"]).now()}).status_code == 200
     assert c.get("/api/v1/me").json()["has_totp"] is True
 
 

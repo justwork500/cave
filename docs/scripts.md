@@ -2,6 +2,10 @@
 
 Write a script once in PowerShell, Python or Bash, then run it from an automation, a routine, a dashboard button (through a routine) or the console. In this version, scripts run in CAVE's **sandbox**: a separate container (`cave-script-runner`) with PowerShell 7, Python 3 and Bash. It has no access to CAVE's own files or database, and no Docker socket. **Running scripts over SSH or on the CAVE host comes later.**
 
+## Create one
+
+In the console, open **Scripts**, type a name, pick a language and choose **Create script**. CAVE writes a working starter with the header below and opens it in the editor. It never replaces a script that already has that name.
+
 ## Where scripts live
 
 `config/scripts/<name>.ps1`, `.py` or `.sh`. Names use letters, digits, `.`, `-` and `_`. Automations refer to them as `ref: scripts/<name>`.

@@ -10,16 +10,17 @@ from pydantic import BaseModel, Field
 
 from cave import audit
 from cave.access.evaluate import evaluate
-from cave.access.items import get_assignments, get_item, list_items, set_assignments, upsert_item
+from cave.access.items import get_assignments, get_item, list_items, remove_item, set_assignments, upsert_item
 from cave.access.model import NetworkCond, OthersSee, Principal, Purpose, Status, TargetKind, Visibility
 from cave.api.deps import client_ip, current_principal, get_db, net
 from cave.auth import sessions, tokens
-from cave.auth.users import LastAdminError, Role, User, create_user, list_users, update_user
+from cave.auth.users import LastAdminError, Role, User, create_user, get_user, list_users, update_user
+from cave.db import Database
 from cave.state import EventBus
 
 router = APIRouter(prefix="/api/v1")
 Caller = Annotated[Principal, Depends(current_principal)]
-MIN_PASSWORD = 8
+MIN_PASSWORD = 12  # the same minimum as first-run setup and changing your own password
 
 
 def _actor(p: Principal) -> str:
@@ -32,6 +33,13 @@ def _require(request: Request, p: Principal, item_id: str, purpose: Purpose = "m
         get_db(request), p, item, client_ip(request), net(request).local_ranges, purpose
     ).allowed:
         raise HTTPException(403, "You don't have access to this.")
+
+
+def _admin_only(p: Principal, *roles: str) -> None:
+    """Handing out the Admin role, or changing an Admin, is for Admins: someone who only manages users must not be
+    able to make themselves (or a friend) an Admin."""
+    if "admin" in roles and not p.is_admin:
+        raise HTTPException(403, "Only an Admin can create or change an Admin.")
 
 
 def _access_changed(request: Request) -> None:
@@ -71,6 +79,7 @@ def get_users(request: Request, p: Caller) -> list[dict[str, Any]]:
 @router.post("/users", status_code=201)
 def post_user(body: NewUser, request: Request, p: Caller) -> dict[str, Any]:
     _require(request, p, "section:users")
+    _admin_only(p, body.role)
     try:
         u = create_user(get_db(request), _actor(p), body.username, body.password, body.role, body.display_name)
     except Exception as e:
@@ -85,15 +94,24 @@ def post_user(body: NewUser, request: Request, p: Caller) -> dict[str, Any]:
 def patch_user(user_id: str, body: UserPatch, request: Request, p: Caller) -> dict[str, Any]:
     _require(request, p, "section:users")
     db = get_db(request)
+    before = get_user(db, user_id)
+    if before is None:
+        raise HTTPException(404, "No such user.")
+    _admin_only(p, before.role, body.role or before.role)
+    changes = body.model_dump(exclude_unset=True)
+    clear_expiry = "expires_at" in changes and changes["expires_at"] is None
+    if clear_expiry:
+        changes.pop("expires_at")
     try:
-        u = update_user(db, _actor(p), user_id, **body.model_dump(exclude_unset=True))
+        u = update_user(db, _actor(p), user_id, clear_expiry=clear_expiry, **changes)
     except KeyError as e:
         raise HTTPException(404, "No such user.") from e
     except LastAdminError as e:
         raise HTTPException(409, str(e)) from e
-    if not u.enabled:
+    bus: EventBus = request.app.state.bus
+    if u.role != before.role or not u.enabled:
+        # a new role can mean a second factor is now required: sign them in again so it is asked for
         sessions.end_for_user(db, user_id)
-        bus: EventBus = request.app.state.bus
         bus.publish({"type": "principal_disabled", "user_id": user_id})
     _access_changed(request)
     return _user_out(u)
@@ -164,9 +182,14 @@ def delete_group(group_id: str, request: Request, p: Caller) -> None:
     row = db.execute("SELECT name FROM user_groups WHERE id=?", (group_id,)).fetchone()
     if row is None:
         raise HTTPException(404, "No such group.")
+    held = db.execute(
+        "SELECT item_id FROM assignments WHERE target_kind='group' AND target_id=? ORDER BY item_id", (group_id,)
+    ).fetchall()
     with db.transaction() as conn:
         conn.execute("DELETE FROM assignments WHERE target_kind='group' AND target_id=?", (group_id,))
         conn.execute("DELETE FROM user_groups WHERE id=?", (group_id,))
+    for r in held:  # the group's access goes with it: each loss is an access change of its own
+        audit.record(db, _actor(p), "item.assignments", f"item:{r['item_id']}", [["group", group_id]], [])
     audit.record(db, _actor(p), "group.delete", f"group:{group_id}", {"name": row["name"]}, None)
     _access_changed(request)
 
@@ -217,6 +240,38 @@ def patch_item(item_id: str, body: ItemPatch, request: Request, p: Caller) -> di
     return asdict(updated)
 
 
+_ROLES = ("admin", "operator", "household", "guest", "auditor")
+
+
+def _target_exists(db: Database, a: Assignment) -> bool:
+    if a.kind == "role":
+        return a.id in _ROLES
+    table = {"user": "users", "group": "user_groups", "screen": "screens"}[a.kind]
+    return db.execute(f"SELECT 1 FROM {table} WHERE id=?", (a.id,)).fetchone() is not None
+
+
+@router.delete("/items/{item_id}", status_code=204)
+def delete_item(item_id: str, request: Request, p: Caller) -> None:
+    """Forget the access settings of something whose file is gone (for example one deleted from disk by hand)."""
+    _require(request, p, "section:users")
+    db = get_db(request)
+    item = get_item(db, item_id)
+    if item is None:
+        raise HTTPException(404, "No such item.")
+    if item.builtin or item.kind not in ("dashboard", "action"):
+        raise HTTPException(409, "Built-in settings can't be forgotten.")
+    kind, _, ident = item_id.partition(":")
+    config = request.app.state.config
+    still_there = (
+        request.app.state.scripts.get(ident) is not None if kind == "script"
+        else config.get(kind, ident) is not None
+    )
+    if still_there:
+        raise HTTPException(409, "That still exists. Delete it first.")
+    remove_item(db, _actor(p), item_id)
+    _access_changed(request)
+
+
 @router.get("/items/{item_id}/assignments")
 def get_item_assignments(item_id: str, request: Request, p: Caller) -> list[dict[str, str]]:
     _require(request, p, "section:users")
@@ -231,6 +286,9 @@ def put_item_assignments(
     db = get_db(request)
     if get_item(db, item_id) is None:
         raise HTTPException(404, "No such item.")
+    for a in body:
+        if not _target_exists(db, a):
+            raise HTTPException(422, f"There is no {a.kind} called {a.id!r}.")
     set_assignments(db, _actor(p), item_id, [(a.kind, a.id) for a in body])
     _access_changed(request)
     return [{"kind": k, "id": t} for k, t in get_assignments(db, item_id)]

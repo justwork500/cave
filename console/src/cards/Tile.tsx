@@ -1,9 +1,9 @@
-import { LockClosedRegular } from "@fluentui/react-icons";
+import { LockClosedRegular, WarningRegular } from "@fluentui/react-icons";
 import { useMutation } from "@tanstack/react-query";
 import { api, message } from "../api/client";
 import type { EntityView } from "../api/types";
 import { Controls } from "./controls";
-import { isFull, roomText, stateText, useLiveState } from "./entity";
+import { isFull, isMissing, roomText, stateText, useLiveState } from "./entity";
 import { CardIcon } from "./look";
 
 /** One device: the state in big type. Locked devices show only that they exist. */
@@ -27,6 +27,17 @@ export function Tile({ entity, label, icon, tapAction = "none", row = false, sec
   const roomName = roomText(entity.area_id);
   const room = section && roomName.toLowerCase() === section.toLowerCase() ? "" : roomName;
   const name = <span className="tile-name"><CardIcon name={icon} />{label || entity.name}</span>;
+
+  if (isMissing(entity)) {
+    return (
+      <div className={`${cls} locked`}>
+        {name}
+        <span className="tile-state">
+          <WarningRegular aria-hidden /> Device not found
+        </span>
+      </div>
+    );
+  }
 
   if (!isFull(entity)) {
     return (

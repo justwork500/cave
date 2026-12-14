@@ -53,6 +53,15 @@ function access(extra: Record<string, unknown> = {}, item: object = ITEM) {
 }
 
 describe("access", () => {
+  it("lets an Admin forget the settings of something whose file is gone", async () => {
+    const calls = access({ "DELETE /items/dashboard:garage": undefined }, { ...ITEM, missing: true });
+    renderWith(<Access />);
+    expect(await screen.findByText(/file deleted/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Forget Garage" }));
+    await waitFor(() => expect(screen.queryByText("Garage")).not.toBeInTheDocument());
+    expect(calls.some((c) => c.method === "DELETE" && c.path === "/items/dashboard:garage")).toBe(true);
+  });
+
   it("asks about everyone else only once it's restricted, and saves each answer", async () => {
     const calls = access();
     const { container } = renderWith(<Access />);

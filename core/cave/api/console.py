@@ -19,6 +19,12 @@ SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
 }
+# on every response, the API too. CAVE only speaks HTTPS, so browsers may remember that.
+EVERYWHERE_HEADERS = {
+    "Strict-Transport-Security": "max-age=31536000",
+    "X-Frame-Options": "DENY",
+    "X-Content-Type-Options": "nosniff",
+}
 
 router = APIRouter()
 
@@ -47,6 +53,8 @@ def add_security_headers(app: FastAPI) -> None:
     @app.middleware("http")
     async def headers(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
         response = await call_next(request)
+        for k, v in EVERYWHERE_HEADERS.items():
+            response.headers.setdefault(k, v)
         if not request.url.path.startswith("/api/"):
             for k, v in SECURITY_HEADERS.items():
                 response.headers.setdefault(k, v)

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { EntityView, FullEntity } from "../api/types";
+import type { EntityView, FullEntity, MissingEntity } from "../api/types";
 import { useLive } from "../app/live";
 
 const WORDS: Record<string, string> = {
@@ -24,6 +24,7 @@ export function roomText(areaId: string | null): string {
 export const SWITCHABLE = new Set(["switch", "light"]);
 
 export const isFull = (e: EntityView): e is FullEntity => !e.restricted && "state" in e;
+export const isMissing = (e: EntityView): e is MissingEntity => "missing" in e && e.missing === true;
 
 /** The entity's state, kept current by the live feed. */
 export function useLiveState(e: EntityView): { state: string | null; attributes: Record<string, unknown> } {

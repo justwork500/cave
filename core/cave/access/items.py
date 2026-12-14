@@ -70,6 +70,23 @@ def upsert_item(db: Database, actor: str, item: Item) -> None:
         audit.record(db, actor, action, f"item:{item.id}", asdict(old) if old else None, asdict(item))
 
 
+def remove_item(db: Database, actor: str, item_id: str) -> bool:
+    """Forget an item's access settings, assignments and held entities, so a new file with the same name starts from
+    the defaults instead of inheriting them. Built-in items stay. Audited with what it held."""
+    item = get_item(db, item_id)
+    if item is None or item.builtin:
+        return False
+    held = get_assignments(db, item_id)
+    with db.transaction() as conn:
+        conn.execute("DELETE FROM assignments WHERE item_id=?", (item_id,))
+        conn.execute("DELETE FROM item_entities WHERE item_id=?", (item_id,))
+        conn.execute("DELETE FROM items WHERE id=?", (item_id,))
+    audit.record(
+        db, actor, "item.delete", f"item:{item_id}", asdict(item) | {"assignments": [list(a) for a in held]}, None
+    )
+    return True
+
+
 def get_assignments(db: Database, item_id: str) -> list[tuple[TargetKind, str]]:
     rows = db.execute(
         "SELECT target_kind, target_id FROM assignments WHERE item_id=? ORDER BY target_kind, target_id", (item_id,)
