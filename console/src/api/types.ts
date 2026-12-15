@@ -96,6 +96,10 @@ export interface Listed {
   id: string;
   name: string;
   allowed: boolean;
+  /** Automations only, and only when you may open them. */
+  enabled?: boolean;
+  when?: string;
+  next_run?: string | null;
 }
 
 export interface Item {

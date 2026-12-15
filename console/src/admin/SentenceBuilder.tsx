@@ -1,9 +1,10 @@
 import { Button, Field, Input, Select } from "@fluentui/react-components";
 import { AddRegular, DismissRegular } from "@fluentui/react-icons";
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { api } from "../api/client";
 import type { EntityView, Listed, Me } from "../api/types";
-import { isFull } from "../cards/entity";
+import { SWITCHABLE, isFull } from "../cards/entity";
 import { slug } from "./recipes";
 import { type Action, type Condition, type Sentence, type Trigger, problem } from "./sentence";
 
@@ -21,8 +22,13 @@ export function useChoices() {
     queryFn: () => api.get<{ file: string; name: string; allowed: boolean }[]>("/scripts").catch(() => []),
   });
   const me = useQuery({ queryKey: ["me"], queryFn: () => api.get<Me>("/me") });
+  const areas = useQuery({ queryKey: ["areas"], queryFn: () => api.get<{ id: string; name: string }[]>("/areas").catch(() => []) });
   return {
     devices: (states.data ?? []).filter(isFull).map((e) => ({ value: e.entity_id, name: e.name })),
+    /** The devices with an on/off switch, with their rooms: what "control a room" adds steps for. */
+    switchable: (states.data ?? []).filter(isFull).filter((e) => SWITCHABLE.has(e.capability))
+      .map((e) => ({ id: e.entity_id, area: e.area_id })),
+    rooms: areas.data ?? [],
     routines: (sequences.data ?? []).filter((s) => s.allowed).map((s) => ({ value: `sequence.${s.id}`, name: s.name })),
     scripts: (scripts.data ?? []).filter((s) => s.allowed).map((s) => ({ value: `scripts/${s.file}`, name: s.name })),
     me: me.data,
@@ -205,6 +211,45 @@ const NEW_ACTION: Record<Action["type"], () => Action> = {
   script: () => ({ type: "script", ref: "" }),
 };
 
+/** Steps for every switchable device in a room, minus those the automation already has with the same command. */
+export function roomSteps(
+  devices: { id: string; area: string | null }[], room: string, command: string, existing: Action[],
+): Action[] {
+  const have = new Set(existing.flatMap((a) => (a.type === "call" && a.command === command ? [a.target] : [])));
+  return devices.filter((d) => d.area === room && !have.has(d.id))
+    .map((d) => ({ type: "call", target: d.id, command }));
+}
+
+function RoomStep({ choices, add }: { choices: ReturnType<typeof useChoices>; add: (room: string, command: string) => number }) {
+  const [open, setOpen] = useState(false);
+  const [room, setRoom] = useState("");
+  const [command, setCommand] = useState("turn_off");
+  const [note, setNote] = useState("");
+  if (!open) return <Button size="small" icon={<AddRegular />} onClick={() => setOpen(true)}>Control a room</Button>;
+  return (
+    <span className="row start" role="group" aria-label="Control a room">
+      <Select aria-label="Command for the room" className="pick-inline" value={command} onChange={(_, d) => setCommand(d.value)}>
+        <option value="turn_on">turn on</option>
+        <option value="turn_off">turn off</option>
+        <option value="toggle">toggle</option>
+      </Select>
+      <Select aria-label="Room" className="pick-inline" value={room} onChange={(_, d) => { setRoom(d.value); setNote(""); }}>
+        <option value="">Choose a room…</option>
+        {choices.rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+      </Select>
+      <Button size="small" appearance="primary" disabled={!room} onClick={() => {
+        const n = add(room, command);
+        if (n > 0) setOpen(false);
+        else setNote("Nothing to add: no switchable devices in that room, or they're already steps.");
+      }}>
+        Add steps
+      </Button>
+      <Button size="small" onClick={() => setOpen(false)}>Cancel</Button>
+      {note && <span className="muted" role="status">{note}</span>}
+    </span>
+  );
+}
+
 /** "When UPS on battery switches to on for 2m, only if UPS runtime is below 15, then notify me and run Lab safe shutdown." */
 export function SentenceBuilder({ sentence, onChange, deriveId = false }: {
   sentence: Sentence;
@@ -241,6 +286,15 @@ export function SentenceBuilder({ sentence, onChange, deriveId = false }: {
       </ol>
       {missing && <p className="muted" role="status">{missing}</p>}
       <div className="row start">
+        <RoomStep choices={choices} add={(room, command) => {
+          const steps = roomSteps(choices.switchable, room, command, actions);
+          if (steps.length) {
+            // an automation that still has only its empty "choose a device" step replaces it
+            const only = actions.length === 1 && actions[0]?.type === "call" && !actions[0].target;
+            update({ actions: only ? steps : [...actions, ...steps] });
+          }
+          return steps.length;
+        }} />
         {(["notify", "call", "sequence", "script"] as const).map((t) => (
           <Button key={t} size="small" icon={<AddRegular />}
                   onClick={() => update({ actions: [...actions, NEW_ACTION[t]()] })}>

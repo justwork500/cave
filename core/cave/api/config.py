@@ -10,7 +10,9 @@ from cave.access.items import get_item
 from cave.access.model import Principal
 from cave.api.admin import _require
 from cave.api.deps import client_ip, current_principal, get_db, net
-from cave.config.models import schema_files
+from cave.automation.summary import next_time, when_text
+from cave.clock import local_now
+from cave.config.models import Automation, schema_files
 from cave.config.store import AlreadyExists, ConfigStore, Kind, item_id
 from cave.config.yamlfile import ConfigError
 from cave.state import EventBus
@@ -66,7 +68,13 @@ def list_docs(kinds: Plural, request: Request, p: Caller) -> list[dict[str, Any]
             continue
         d = evaluate(db, p, item, ip, ranges)
         if d.listed:
-            out.append({"id": ident, "name": item.name, "allowed": d.allowed})
+            row: dict[str, Any] = {"id": ident, "name": item.name, "allowed": d.allowed}
+            loaded = store(request).get(KINDS[kinds], ident)
+            if d.allowed and loaded is not None and isinstance(loaded.doc, Automation):
+                nxt = next_time(loaded.doc, local_now())
+                row |= {"enabled": loaded.doc.enabled, "when": when_text(loaded.doc),
+                        "next_run": nxt.isoformat() if nxt else None}
+            out.append(row)
     return out
 
 
