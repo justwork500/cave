@@ -14,7 +14,17 @@ from cave.access.items import get_assignments, get_item, list_items, remove_item
 from cave.access.model import NetworkCond, OthersSee, Principal, Purpose, Status, TargetKind, Visibility
 from cave.api.deps import client_ip, current_principal, get_db, net
 from cave.auth import sessions, tokens
-from cave.auth.users import LastAdminError, Role, User, create_user, delete_user, get_user, list_users, update_user
+from cave.auth.users import (
+    LastAdminError,
+    Role,
+    User,
+    create_user,
+    delete_user,
+    get_user,
+    list_users,
+    reset_password,
+    update_user,
+)
 from cave.db import Database
 from cave.state import EventBus
 
@@ -47,10 +57,11 @@ def _access_changed(request: Request) -> None:
     bus.publish({"type": "access_changed"})
 
 
-def _user_out(u: User) -> dict[str, Any]:
+def _user_out(u: User, last_sign_in: str | None = None) -> dict[str, Any]:
     return {
         "id": u.id, "username": u.username, "display_name": u.display_name, "role": u.role,
         "enabled": u.enabled, "expires_at": u.expires_at.isoformat() if u.expires_at else None,
+        "has_totp": u.has_totp, "last_sign_in": last_sign_in,
     }
 
 
@@ -73,7 +84,10 @@ class UserPatch(BaseModel):
 @router.get("/users")
 def get_users(request: Request, p: Caller) -> list[dict[str, Any]]:
     _require(request, p, "section:users")
-    return [_user_out(u) for u in list_users(get_db(request))]
+    db = get_db(request)
+    last = {r["username"].lower(): r["at"] for r in
+            db.execute("SELECT username, max(at) AS at FROM login_attempts WHERE ok=1 GROUP BY username").fetchall()}
+    return [_user_out(u, last.get(u.username.lower())) for u in list_users(db)]
 
 
 @router.post("/users", status_code=201)
@@ -115,6 +129,38 @@ def patch_user(user_id: str, body: UserPatch, request: Request, p: Caller) -> di
         bus.publish({"type": "principal_disabled", "user_id": user_id})
     _access_changed(request)
     return _user_out(u)
+
+
+class NewPassword(BaseModel):
+    password: str = Field(min_length=MIN_PASSWORD)
+
+
+@router.post("/users/{user_id}/password", status_code=204)
+def reset_user_password(user_id: str, body: NewPassword, request: Request, p: Caller) -> None:
+    """An Admin sets a new password for someone who forgot theirs. They are signed out everywhere and their
+    sign-in lockout is cleared. The password is never logged."""
+    _require(request, p, "section:users")
+    db = get_db(request)
+    target = get_user(db, user_id)
+    if target is None:
+        raise HTTPException(404, "No such user.")
+    _admin_only(p, target.role)
+    reset_password(db, _actor(p), target.username, body.password)
+    request.app.state.bus.publish({"type": "principal_disabled", "user_id": user_id})
+
+
+@router.post("/users/{user_id}/sign-out", status_code=204)
+def sign_user_out(user_id: str, request: Request, p: Caller) -> None:
+    """End every session the person has, so they have to sign in again."""
+    _require(request, p, "section:users")
+    db = get_db(request)
+    target = get_user(db, user_id)
+    if target is None:
+        raise HTTPException(404, "No such user.")
+    _admin_only(p, target.role)
+    sessions.end_for_user(db, user_id)
+    audit.record(db, _actor(p), "user.sign_out", f"user:{user_id}")
+    request.app.state.bus.publish({"type": "principal_disabled", "user_id": user_id})
 
 
 @router.delete("/users/{user_id}", status_code=204)

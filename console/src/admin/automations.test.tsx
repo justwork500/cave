@@ -210,3 +210,39 @@ describe("safer, clearer Simple view", () => {
     expect(screen.getAllByRole("tab").map((t) => t.getAttribute("aria-label"))).toEqual(["Simple", "Advanced", "Test"]);
   });
 });
+
+describe("control a room", () => {
+  const LAMPS = [
+    { entity_id: "light.small", name: "Small Lamp", area_id: "den", capability: "light", state: "off", attributes: {}, last_changed: null },
+    { entity_id: "light.office", name: "Office Lamp", area_id: "den", capability: "light", state: "off", attributes: {}, last_changed: null },
+    { entity_id: "sensor.den_temp", name: "Den temperature", area_id: "den", capability: "sensor", state: "20", attributes: {}, last_changed: null },
+    { entity_id: "light.hall", name: "Hall Lamp", area_id: "hall", capability: "light", state: "off", attributes: {}, last_changed: null },
+  ];
+
+  it("adds one step per switchable device in the room, once", async () => {
+    const { roomSteps } = await import("./SentenceBuilder");
+    const devices = [{ id: "light.small", area: "den" }, { id: "light.office", area: "den" }, { id: "light.hall", area: "hall" }];
+    expect(roomSteps(devices, "den", "turn_off", [])).toEqual([
+      { type: "call", target: "light.small", command: "turn_off" },
+      { type: "call", target: "light.office", command: "turn_off" },
+    ]);
+    const have = [{ type: "call", target: "light.small", command: "turn_off" } as const];
+    expect(roomSteps(devices, "den", "turn_off", have)).toHaveLength(1);
+    expect(roomSteps(devices, "den", "turn_on", have)).toHaveLength(2);
+  });
+
+  it("replaces the empty starting step with the room's devices", async () => {
+    mockApi({ ...LISTS, "GET /states": LAMPS, "GET /areas": [{ id: "den", name: "Den" }, { id: "hall", name: "Hall" }] });
+    renderWith(
+      <Routes><Route path="/admin/automations/new" element={<AutomationEditor />} /></Routes>,
+      "/admin/automations/new",
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Start blank" }));
+    await userEvent.click(screen.getByRole("button", { name: "Control a room" }));
+    await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Room" }), "Den");
+    await userEvent.click(screen.getByRole("button", { name: "Add steps" }));
+    const devices = await screen.findAllByRole("combobox", { name: "Device to control" });
+    expect(devices.map((d) => (d as HTMLSelectElement).selectedOptions[0]?.textContent)).toEqual(["Small Lamp", "Office Lamp"]);
+    expect(screen.getAllByRole("combobox", { name: "Command" }).map((c) => (c as HTMLSelectElement).value)).toEqual(["turn_off", "turn_off"]);
+  });
+});

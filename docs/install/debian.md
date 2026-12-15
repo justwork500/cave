@@ -123,7 +123,7 @@ There's no backup screen yet. The backup script saves everything CAVE needs into
    deploy/backup.sh --to ~/cave-backups
    ```
 
-   CAVE stops for a few seconds so the database is copied whole, then starts again, even if the copy fails. The archive (`cave-backup-<date>.tgz`, readable only by you) holds `data`, `config`, `secrets` and `.env`. Copy it off the machine as well.
+   CAVE stops for a few seconds so the database is copied whole, then starts again, even if the copy fails. The archive (`cave-backup-<date>.tgz`, readable only by you) holds `data`, `config`, `secrets` and `.env`. Copy it off the machine as well. An Admin can also download the database and config files from System, About this CAVE; that archive leaves out `secrets` and `.env`, so it is not a full backup on its own.
 
 2. To restore on this or another machine, unpack it into a fresh `cave` folder and run the installer, which keeps what it finds:
 

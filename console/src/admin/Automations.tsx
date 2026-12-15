@@ -82,6 +82,7 @@ function AutomationList() {
         filters={[
           { id: "automations", label: "Automations", test: (r) => r.kinds === "automations" },
           { id: "sequences", label: "Routines", test: (r) => r.kinds === "sequences" },
+          { id: "off", label: "Turned off", test: (r) => r.enabled === false },
           { id: "failed", label: "Last run failed", test: (r) => latest(r)?.trace.outcome === "failed" },
         ]}
         columns={[
@@ -92,6 +93,11 @@ function AutomationList() {
             render: (r) => (r.allowed ? <Link to={`/admin/automations/${r.kinds}/${r.id}`}>{r.name}</Link> : r.name),
           },
           { id: "type", label: "Type", sort: (r) => r.kinds, render: (r) => (r.kinds === "automations" ? "Automation" : "Routine") },
+          { id: "status", label: "Status", sort: (r) => (r.enabled === false ? 1 : 0),
+            render: (r) => (r.kinds === "sequences" ? "" : r.enabled === false ? "Turned off" : r.enabled ? "On" : "") },
+          { id: "when", label: "Starts", render: (r) => r.when ?? "" },
+          { id: "next_run", label: "Next run", sort: (r) => r.next_run ?? "9999",
+            render: (r) => (r.enabled === false ? "" : r.next_run ? when(r.next_run) : "") },
           { id: "last_run", label: "Last run", sort: (r) => latest(r)?.started_at ?? "", render: outcome },
           { label: "Actions", required: true, render: (r) => <RunButton kinds={r.kinds} item={r} /> },
         ]}

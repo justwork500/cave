@@ -239,3 +239,28 @@ def test_create_refuses_an_existing_file(app, users):
     path = app.state.settings.config_dir / "automations" / "kids-off.yaml"
     assert path.read_text(encoding="utf-8") == KIDS_AUTOMATION
     assert c.put("/api/v1/automations/kids-off", json={"yaml": changed}).status_code == 200  # editing still works
+
+
+def test_automation_list_says_what_starts_it_and_when_next(app, users, monkeypatch):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from cave.automation.summary import next_time, when_text
+    from cave.config.models import Automation
+
+    a = Automation.model_validate({
+        "id": "lamps", "name": "Lamps on", "triggers": [{"type": "time", "at": "16:00"}],
+        "actions": [{"type": "call", "target": "light.a", "command": "turn_on"}],
+    })
+    la = ZoneInfo("America/Los_Angeles")
+    assert when_text(a) == "Every day at 16:00"
+    assert next_time(a, datetime(2026, 12, 14, 15, 30, tzinfo=la)) == datetime(2026, 12, 14, 16, 0, tzinfo=la)
+    assert next_time(a, datetime(2026, 12, 14, 16, 0, tzinfo=la)) == datetime(2026, 12, 15, 16, 0, tzinfo=la)
+    assert next_time(a.model_copy(update={"enabled": False}), datetime(2026, 12, 14, tzinfo=la)) is None
+
+
+def test_list_carries_enabled_when_and_next_run(app, users, garage):
+    admin = as_admin(app, users)
+    assert admin.put("/api/v1/automations/close-garage", json={"yaml": GARAGE_AUTOMATION}).status_code == 200
+    row = next(r for r in admin.get("/api/v1/automations").json() if r["id"] == "close-garage")
+    assert row["enabled"] is True and row["when"] == "Every day at 22:00" and row["next_run"]

@@ -125,3 +125,43 @@ def test_about_needs_the_system_section(app, client, users):
     assert about["version"] and about["uptime_seconds"] >= 0 and about["people"] >= 1
     assert about["timezone"] and about["server_time"]
     assert "password" not in str(about).lower()
+
+
+def test_people_list_shows_mfa_and_last_sign_in_and_admin_can_reset_and_sign_out(app, client, users):
+    from cave import audit
+    from tests.conftest import lan_client, sign_in
+
+    sign_in(lan_client(app), "sam", "pw-sam-1234")
+    c = sign_in(client, "admin", "pw-admin-1234", users.admin_totp)
+    sam = next(u for u in c.get("/api/v1/users").json() if u["username"] == "sam")
+    assert sam["last_sign_in"] and sam["has_totp"] is False
+    assert c.post(f"/api/v1/users/{sam['id']}/password", json={"password": "short"}).status_code == 422
+    assert c.post(f"/api/v1/users/{sam['id']}/password", json={"password": "a-new-password-1"}).status_code == 204
+    assert sign_in(lan_client(app), "sam", "a-new-password-1")
+    assert c.post(f"/api/v1/users/{sam['id']}/sign-out").status_code == 204
+    assert c.post("/api/v1/users/nope/sign-out").status_code == 404
+    log = audit.list_entries(app.state.db, 1000)
+    assert {"user.password_reset", "user.sign_out"} <= {e["action"] for e in log}
+    assert "a-new-password-1" not in str(log)
+
+
+def test_backup_is_admin_only_audited_and_holds_the_database(app, client, users, tmp_path):
+    import io
+    import sqlite3
+    import tarfile
+
+    from cave import audit
+    from tests.conftest import lan_client, sign_in
+
+    assert sign_in(lan_client(app), "op", "pw-op-1234", users.op_totp).get("/api/v1/system/backup").status_code == 403
+    c = sign_in(client, "admin", "pw-admin-1234", users.admin_totp)
+    r = c.get("/api/v1/system/backup")
+    assert r.status_code == 200 and r.headers["content-disposition"].startswith("attachment; filename=\"cave-backup-")
+    with tarfile.open(fileobj=io.BytesIO(r.content), mode="r:gz") as tar:
+        names = tar.getnames()
+        assert "data/cave.db" in names
+        tar.extract("data/cave.db", tmp_path, filter="data")
+    names_in_db = {row[0] for row in sqlite3.connect(tmp_path / "data" / "cave.db").execute("SELECT username FROM users")}
+    assert {"admin", "sam"} <= names_in_db
+    assert not any(n.startswith(("secrets", ".env")) for n in names)
+    assert any(e["action"] == "system.backup" for e in audit.list_entries(app.state.db, 1000))

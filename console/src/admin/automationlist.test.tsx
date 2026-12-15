@@ -86,3 +86,20 @@ describe("automations list", () => {
     await expectAccessible(container);
   });
 });
+
+describe("automation list columns", () => {
+  it("shows whether it is on, what starts it and when it runs next", async () => {
+    mockApi({
+      "GET /automations": [
+        { id: "lamps", name: "Lamps on", allowed: true, enabled: true, when: "Every day at 16:00", next_run: "2030-01-01T16:00:00-08:00" },
+        { id: "old", name: "Old one", allowed: true, enabled: false, when: "When a device changes", next_run: null },
+      ],
+      "GET /sequences": [],
+      "GET /automations/lamps/traces": [], "GET /automations/old/traces": [],
+    });
+    renderWith(<Automations />, "/admin/automations");
+    expect(await screen.findByText("Every day at 16:00")).toBeInTheDocument();
+    expect(screen.getAllByText("Turned off")).toHaveLength(2);  // the filter and the row
+    expect(screen.getByText("On")).toBeInTheDocument();
+  });
+});

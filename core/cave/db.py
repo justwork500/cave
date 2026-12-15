@@ -68,6 +68,15 @@ class Database:
                         conn.execute(statement)
                 conn.execute(f"PRAGMA user_version={version}")
 
+    def backup_to(self, path: Path) -> None:
+        """A consistent copy of the whole database, taken while it is in use."""
+        with self._lock:
+            dest = sqlite3.connect(path)
+            try:
+                self._conn.backup(dest)
+            finally:
+                dest.close()
+
     def close(self) -> None:
         with self._lock:
             self._conn.close()
