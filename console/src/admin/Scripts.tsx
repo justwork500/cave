@@ -10,7 +10,7 @@ import type { Me } from "../api/types";
 import { YamlEditor } from "../editor/YamlEditor";
 import { useLeaveGuard } from "./LeaveGuard";
 import { slugOf } from "./Dashboards";
-import { DataTable, ErrorBar, Page, when } from "./Page";
+import { DataTable, DeleteButton, ErrorBar, Page, when } from "./Page";
 
 interface Param {
   type: "int" | "float" | "str" | "bool";
@@ -230,19 +230,32 @@ export function ScriptEditor() {
       setText(undefined);
     },
   });
+  const navigate = useNavigate();
+  const remove = useMutation({
+    mutationFn: () => api.del(`/scripts/${encodeURIComponent(file)}`),
+    onSuccess: async () => {
+      client.removeQueries({ queryKey: ["script", file] });
+      await client.invalidateQueries({ queryKey: ["scripts"] });
+      guard.allow();
+      navigate("/admin/scripts");
+    },
+  });
   const s = script.data;
   return (
     <Page
       title={s?.name ?? file}
       commands={canEdit && (
-        <Button appearance="primary" disabled={text === undefined || text === s?.text || save.isPending}
-                onClick={() => save.mutate()}>
-          Save
-        </Button>
+        <>
+          <Button appearance="primary" disabled={text === undefined || text === s?.text || save.isPending}
+                  onClick={() => save.mutate()}>
+            Save
+          </Button>
+          {s && <DeleteButton what="script" name={s.name} pending={remove.isPending} onDelete={() => remove.mutate()} />}
+        </>
       )}
     >
       {guard.dialog}
-      <ErrorBar error={script.error ?? save.error} />
+      <ErrorBar error={script.error ?? save.error ?? remove.error} />
       {s && (
         <>
           <p className="muted">
