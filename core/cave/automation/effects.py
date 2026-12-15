@@ -20,7 +20,7 @@ Outcome = Literal["finished", "stopped", "failed", "cancelled", "conditions_not_
 
 
 class Effects(Protocol):
-    async def call(self, entity_id: str, command: str, args: dict[str, Any]) -> None: ...
+    async def call(self, entity_id: str, command: str, args: dict[str, Any], source: str | None = None) -> None: ...
     async def notify(self, targets: list[str], title: str | None, message: str, source: str) -> None: ...
     async def mqtt_publish(self, topic: str, payload: str, retain: bool) -> None: ...
     async def run_script(
@@ -61,8 +61,8 @@ class LiveEffects:
     ) -> None:
         self.states, self.db, self.bus, self.mqtt, self.scripts = states, db, bus, mqtt, scripts
 
-    async def call(self, entity_id: str, command: str, args: dict[str, Any]) -> None:
-        await self.states.command(entity_id, command, args)
+    async def call(self, entity_id: str, command: str, args: dict[str, Any], source: str | None = None) -> None:
+        await self.states.command(entity_id, command, args, source)
 
     async def notify(self, targets: list[str], title: str | None, message: str, source: str) -> None:
         notifications.create(self.db, self.bus, notifications.recipients(self.db, targets, source), title, message,

@@ -34,7 +34,7 @@ class WhatIfEffects:
         self.reader, self.samples = reader, script_samples
         self.assumed: set[str] = set()
 
-    async def call(self, entity_id: str, command: str, args: dict[str, Any]) -> None:
+    async def call(self, entity_id: str, command: str, args: dict[str, Any], source: str | None = None) -> None:
         pass
 
     async def notify(self, targets: list[str], title: str | None, message: str, source: str) -> None:

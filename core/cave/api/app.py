@@ -92,7 +92,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await manager.start()
     kasa_task = asyncio.create_task(app.state.kasa.run())
     integrations_task = asyncio.create_task(app.state.integrations.run())
-    history_task = asyncio.create_task(history.run(app.state.db, app.state.bus))
+    history_task = asyncio.create_task(history.run(app.state.db, app.state.bus, app.state.states))
     try:
         yield
     finally:

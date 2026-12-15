@@ -182,7 +182,7 @@ class Engine:
                   descend: bool) -> None:
         if isinstance(a, Call):
             args = self._render(a.args, variables)
-            await self.effects.call(a.target, a.command, args)
+            await self.effects.call(a.target, a.command, args, self._source)
             self._mark(step, f"{a.command} {a.target}", entity=a.target, command=a.command, args=args)
         elif isinstance(a, Notify):
             title = self._render(a.title, variables)

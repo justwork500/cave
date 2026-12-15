@@ -172,6 +172,16 @@ export interface UsedBy {
 export interface HistoryRow {
   at: string;
   value: string;
+  cause?: string | null;
+  cause_name?: string | null;
+}
+
+export interface DeviceDetails {
+  integration: string;
+  device_id: string;
+  host: string | null;
+  model: string | null;
+  name: string | null;
 }
 
 /** Who can control a device, and an optional preview as one person or tablet (GET /entities/{id}/access). */

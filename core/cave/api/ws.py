@@ -133,7 +133,8 @@ class _Socket:
         if states.entity(entity_id) is None:
             return {"success": False, "error": "No such device control."}
         try:
-            await states.command(entity_id, str(msg.get("command", "")), dict(msg.get("args") or {}))
+            await states.command(entity_id, str(msg.get("command", "")), dict(msg.get("args") or {}),
+                                 f"{self.p.kind}:{self.p.id}")
         except KeyError:
             return {"success": False, "error": "This device can't take commands right now."}
         except ValueError as e:

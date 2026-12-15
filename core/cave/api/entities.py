@@ -39,7 +39,7 @@ async def run_command(
     if states.entity(entity_id) is None:
         raise HTTPException(404, "No such device control.")
     try:
-        await states.command(entity_id, command, args or {})
+        await states.command(entity_id, command, args or {}, f"{p.kind}:{p.id}")
     except KeyError as e:
         raise HTTPException(409, "This device can't take commands right now.") from e
     except ValueError as e:
@@ -134,15 +134,66 @@ def used_by(
     ]
 
 
+def _cause_name(db: Database, cause: str | None) -> str | None:
+    """A person, wall tablet or automation by name; a token as its owner's token. None when CAVE can't tell."""
+    if not cause or ":" not in cause:
+        return None
+    kind, _, ident = cause.partition(":")
+    if kind == "user":
+        row = db.execute("SELECT display_name, username FROM users WHERE id=?", (ident,)).fetchone()
+        return (row["display_name"] or row["username"]) if row else "A deleted person"
+    if kind == "token":
+        row = db.execute("SELECT t.name, u.username FROM api_tokens t LEFT JOIN users u ON u.id=t.user_id "
+                         "WHERE t.id=?", (ident,)).fetchone()
+        return f"API token {row['name']} ({row['username']})" if row else "A removed API token"
+    if kind == "screen":
+        row = db.execute("SELECT name FROM screens WHERE id=?", (ident,)).fetchone()
+        return row["name"] if row else "A removed wall tablet"
+    if kind in ("automation", "sequence"):
+        item = get_item(db, cause)
+        return f"{'Routine' if kind == 'sequence' else 'Automation'} {item.name if item else ident}"
+    return None
+
+
+@router.get("/entities/{entity_id}/details")
+def entity_details(entity_id: str, request: Request, p: Annotated[Principal, Depends(current_principal)]) -> dict[str, Any]:
+    """What the device is on the network: address, hardware id and model, for the integrations that keep them.
+    Entity ids carry the device id (switch.kasa_<mac>, light.wled_<mac>), which is how the row is found. Same rule as
+    history. Credentials are never kept in these rows."""
+    if not may_manage(request, p, "section:devices"):
+        raise HTTPException(403, "You don't have access to this.")
+    entity = get_states(request).entity(entity_id)
+    if entity is None:
+        raise HTTPException(404, "No such device control.")
+    db = get_db(request)
+    if not can_control(db, p, entity_id, client_ip(request), net(request).local_ranges):
+        raise HTTPException(403, DENIED)
+    rows: list[dict[str, str]] = []
+    if entity.integration == "kasa":
+        rows = [{"device_id": r["mac"], "host": r["host"], "model": r["model"], "name": r["name"]}
+                for r in db.execute("SELECT mac, host, model, name FROM kasa_devices").fetchall()]
+    elif entity.integration:
+        rows = [{"device_id": r["device_id"], "host": r["host"], "model": r["model"], "name": r["name"]}
+                for r in db.execute("SELECT device_id, host, model, name FROM integration_devices WHERE integration=?",
+                                    (entity.integration,)).fetchall()]
+    found = next((r for r in rows if f"_{r['device_id'].lower()}" in entity_id.lower()), None)
+    return {"integration": entity.integration, **(found or {})}
+
+
 @router.get("/entities/{entity_id}/history")
 def entity_history(
     entity_id: str, request: Request, p: Annotated[Principal, Depends(current_principal)], limit: int = 100
-) -> list[dict[str, str]]:
-    """The device's recent value changes, newest first (kept 14 days). Same rule as used-by."""
+) -> list[dict[str, str | None]]:
+    """The device's recent value changes, newest first (kept 14 days), each with who or what caused it when CAVE
+    knows. Same rule as used-by."""
     if not may_manage(request, p, "section:devices"):
         raise HTTPException(403, "You don't have access to this.")
     if get_states(request).entity(entity_id) is None:
         raise HTTPException(404, "No such device control.")
     if not can_control(get_db(request), p, entity_id, client_ip(request), net(request).local_ranges):
         raise HTTPException(403, DENIED)
-    return history.recent(get_db(request), entity_id, max(1, min(limit, 500)))
+    db = get_db(request)
+    rows = history.recent(db, entity_id, max(1, min(limit, 500)))
+    for r in rows:
+        r["cause_name"] = _cause_name(db, r["cause"])
+    return rows

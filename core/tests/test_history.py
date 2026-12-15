@@ -51,7 +51,7 @@ def test_history_endpoint_for_an_admin(app, users, garage):
     history.record(app.state.db, [("cover.garage_door", "2026-12-14T01:00:00+00:00", "open")])
     r = as_admin(app, users).get("/api/v1/entities/cover.garage_door/history?limit=5")
     assert r.status_code == 200
-    assert r.json() == [{"at": "2026-12-14T01:00:00+00:00", "value": "open"}]
+    assert r.json() == [{"at": "2026-12-14T01:00:00+00:00", "value": "open", "cause": None, "cause_name": None}]
 
 
 def test_history_needs_the_devices_section_and_control(app, users, garage):
@@ -63,3 +63,41 @@ def test_history_needs_the_devices_section_and_control(app, users, garage):
 
 def test_history_unknown_device(app, users):
     assert as_admin(app, users).get("/api/v1/entities/light.nope/history").status_code == 404
+
+
+def test_a_change_after_a_command_is_put_down_to_whoever_sent_it(app, users, garage):
+    states, db = app.state.states, app.state.db
+    admin = as_admin(app, users)
+
+    async def go():
+        task = asyncio.create_task(history.run(db, app.state.bus, states))
+        await asyncio.sleep(0)
+        states.set("cover.garage_door", "open")  # by the device itself: no one commanded it
+        await asyncio.sleep(0.7)
+        states.set_entity_handler("cover.garage_door", lambda *_: asyncio.sleep(0))
+        await states.command("cover.garage_door", "close", {}, "automation:close-garage")
+        states.set("cover.garage_door", "closed")
+        await asyncio.sleep(0.7)
+        task.cancel()
+
+    states.set("cover.garage_door", "closed")
+    asyncio.run(go())
+    got = {r["value"]: r for r in admin.get("/api/v1/entities/cover.garage_door/history").json()}
+    assert got["open"]["cause"] is None
+    assert got["closed"]["cause"] == "automation:close-garage"
+    assert got["closed"]["cause_name"].startswith("Automation ")
+
+
+def test_details_find_the_device_row_by_the_id_in_the_entity(app, users):
+    from cave.state import Entity
+
+    db, states = app.state.db, app.state.states
+    db.execute("INSERT INTO kasa_devices (mac, host, model, kind, name) VALUES ('aabbccddeeff', '10.0.0.7', 'KP125M', 'smart', 'Lamp')")
+    states.register(Entity("switch.kasa_aabbccddeeff", "Lamp", None, "switch", "kasa"))
+    states.set("switch.kasa_aabbccddeeff", "off")
+    admin = as_admin(app, users)
+    got = admin.get("/api/v1/entities/switch.kasa_aabbccddeeff/details").json()
+    assert got == {"integration": "kasa", "device_id": "aabbccddeeff", "host": "10.0.0.7", "model": "KP125M", "name": "Lamp"}
+    assert admin.get("/api/v1/entities/light.nope/details").status_code == 404
+    sam = sign_in(lan_client(app), "sam", "pw-sam-1234")
+    assert sam.get("/api/v1/entities/switch.kasa_aabbccddeeff/details").status_code == 403

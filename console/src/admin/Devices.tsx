@@ -7,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useOutletContext, useSearchParams } from "react-router";
 import { api, message } from "../api/client";
-import type { AccessInfo, EntityView, FullEntity, HistoryRow, Me, UsedBy } from "../api/types";
+import type { AccessInfo, DeviceDetails, EntityView, FullEntity, HistoryRow, Me, UsedBy } from "../api/types";
 import { SWITCHABLE, isFull, stateText, useLiveState } from "../cards/entity";
 import { AddDevice } from "./AddDevice";
 import { DataTable, ErrorBar, Page, RenameDialog, when } from "./Page";
@@ -73,6 +73,22 @@ function UsedByList({ entity }: { entity: FullEntity }) {
   );
 }
 
+function Network({ entity }: { entity: FullEntity }) {
+  const d = useQuery({
+    queryKey: ["details", entity.entity_id],
+    queryFn: () => api.get<DeviceDetails>(`/entities/${encodeURIComponent(entity.entity_id)}/details`),
+    retry: false,
+  });
+  if (!d.data) return null;
+  return (
+    <dl className="facts">
+      {d.data.host && (<><dt>Address</dt><dd>{d.data.host}</dd></>)}
+      <dt>Hardware id</dt><dd className="mono">{d.data.device_id}</dd>
+      {d.data.model && (<><dt>Model</dt><dd>{d.data.model}</dd></>)}
+    </dl>
+  );
+}
+
 function HistoryList({ entity }: { entity: FullEntity }) {
   const hist = useQuery({
     queryKey: ["history", entity.entity_id],
@@ -87,7 +103,9 @@ function HistoryList({ entity }: { entity: FullEntity }) {
         {hist.data.map((h) => (
           <li key={h.at}>
             <strong>{h.value}</strong>
-            <span className="muted">{when(h.at)}</span>
+            <span className="muted">
+              {when(h.at)} · {h.cause_name ? `by ${h.cause_name}` : "by the device or unknown"}
+            </span>
           </li>
         ))}
       </ul>
@@ -239,6 +257,7 @@ function DeviceDrawer({ entity, areas, onClose, canSeeAccess }: {
               <dt>Last change</dt><dd>{when(entity.last_changed) || "Not yet"}</dd>
               <dt>Room now</dt><dd>{room ?? "No room"}</dd>
             </dl>
+            <Network entity={entity} />
             <ErrorBar error={save.error} />
           </>
         ) : tab === "access" ? (

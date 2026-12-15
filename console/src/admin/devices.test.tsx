@@ -20,9 +20,10 @@ function open(used: unknown = []) {
     "GET /areas": [{ id: "living", name: "Living room", floor: null }],
     "GET /entities/light.living_ceiling/used-by": used,
     "GET /entities/light.living_ceiling/history": [
-      { at: "2026-12-14T07:12:00Z", value: "on" },
+      { at: "2026-12-14T07:12:00Z", value: "on", cause: "user:1", cause_name: "Alex" },
       { at: "2026-12-13T22:00:00Z", value: "off" },
     ],
+    "GET /entities/light.living_ceiling/details": { integration: "kasa", device_id: "AA11BB", host: "10.10.2.5", model: "HS200", name: null },
     "PATCH /entities/light.living_ceiling": { ok: true },
   });
 }
@@ -112,6 +113,14 @@ describe("device drawer", () => {
     expect(await screen.findByText("The last 14 days, newest first.")).toBeInTheDocument();
     expect(screen.getByText("on")).toBeInTheDocument();
     expect(screen.getByText("off")).toBeInTheDocument();
+    expect(screen.getByText(/by Alex/)).toBeInTheDocument();
+    expect(screen.getByText(/by the device or unknown/)).toBeInTheDocument();
+  });
+
+  it("shows the network address and hardware id", async () => {
+    await drawer();
+    expect(await screen.findByText("10.10.2.5")).toBeInTheDocument();
+    expect(screen.getByText("AA11BB")).toBeInTheDocument();
   });
 
   it("says so when nothing uses the device", async () => {
@@ -287,7 +296,8 @@ describe("move to room", () => {
     mockApi({
       "GET /states": ROWS,
       "GET /areas": [{ id: "living", name: "Living room", floor: null }, KITCHEN],
-      "PATCH /entities/light.living_ceiling": { ok: true },
+      "GET /entities/light.living_ceiling/details": { integration: "kasa", device_id: "AA11BB", host: "10.10.2.5", model: "HS200", name: null },
+    "PATCH /entities/light.living_ceiling": { ok: true },
       "PATCH /entities/switch.kettle": [403, { detail: "You can only rename devices you can control." }],
     });
     asAdmin();
