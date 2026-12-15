@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 
 from cave import audit
 from cave.access.evaluate import evaluate
-from cave.access.items import BUILTIN_SECTIONS, get_item
+from cave.access.items import BUILTIN_FEATURES, BUILTIN_SECTIONS, get_item
 from cave.access.model import Principal
 from cave.api.auth import PENDING_TTL, PendingMfa, _cookie
 from cave.api.deps import (
@@ -113,13 +113,14 @@ def me(request: Request, p: Annotated[Principal, Depends(current_principal)]) ->
     if p.kind == "screen":
         screen = get_screen(db, p.id)
         return {"kind": "screen", "id": p.id, "username": None, "display_name": screen.name if screen else p.id,
-                "role": None, "has_totp": False, "sections": []}
+                "role": None, "has_totp": False, "sections": [], "features": []}
     user = get_user(db, p.user_id or "")
     assert user is not None
     ip, ranges = client_ip(request), net(request).local_ranges
     sections = [s for s in BUILTIN_SECTIONS if (item := get_item(db, s)) and evaluate(db, p, item, ip, ranges).allowed]
+    features = [f for f in BUILTIN_FEATURES if (item := get_item(db, f)) and evaluate(db, p, item, ip, ranges).allowed]
     return {"kind": p.kind, "id": user.id, "username": user.username, "display_name": user.display_name,
-            "role": user.role, "has_totp": user.has_totp, "sections": sections}
+            "role": user.role, "has_totp": user.has_totp, "sections": sections, "features": features}
 
 
 class PasswordBody(BaseModel):

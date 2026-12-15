@@ -19,7 +19,11 @@ BUILTIN_SECTIONS = {
     "section:signin_log": "Sign-in log",
     "section:run_history": "Run history",
 }
-BUILTIN_FEATURES = {"feature:test_center": "Use the Test Center", "feature:api_tokens": "Create API tokens"}
+BUILTIN_FEATURES = {
+    "feature:test_center": "Use the Test Center",
+    "feature:api_tokens": "Create API tokens",
+    "feature:edit_scripts": "Create and edit scripts",
+}
 BUILTIN_DASHBOARDS = {"dashboard:home": "Home"}
 STARTING_ASSIGNMENTS: dict[str, list[tuple[TargetKind, str]]] = {
     "section:devices": [("role", "operator")],

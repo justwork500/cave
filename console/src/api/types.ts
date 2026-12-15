@@ -10,6 +10,7 @@ export interface Me {
   role: Role | null;
   has_totp: boolean;
   sections: string[];
+  features?: string[];
 }
 
 export interface FullEntity {

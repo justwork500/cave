@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -51,5 +51,32 @@ describe("creating a script", () => {
     expect(starterScript("ps1", "A")).toMatch(/^<#\ncave:\n {2}name: "A"\n#>/);
     expect(starterScript("py", "A")).toContain("# cave:\n#   name: \"A\"");
     expect(starterScript("sh", "A")).toContain("# cave:\n#   name: \"A\"");
+  });
+});
+
+describe("an Operator who may run scripts but not edit them", () => {
+  const ME = { kind: "user", id: "o", username: "op", display_name: "Op", role: "operator", has_totp: true,
+               sections: ["section:scripts"], features: [] };
+
+  it("has no Create script form", async () => {
+    mockApi({ "GET /me": ME, "GET /scripts": [] });
+    at("/admin/scripts");
+    await screen.findByRole("heading", { name: "Scripts" });
+    // the form shows until /me says otherwise
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Create script" })).not.toBeInTheDocument());
+  });
+
+  it("sees no Save button and is told so on a script", async () => {
+    mockApi({
+      "GET /me": ME,
+      "GET /scripts/disk.sh": {
+        file: "disk.sh", name: "Disk report", language: "sh", text: "echo hi",
+        header: { name: "Disk report", target: "sandbox", timeout: "PT1M", params: {}, secrets: [] },
+      },
+      "GET /scripts/disk.sh/runs": [],
+    });
+    at("/admin/scripts/disk.sh");
+    expect(await screen.findByText(/You can run this script but not change it/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
   });
 });

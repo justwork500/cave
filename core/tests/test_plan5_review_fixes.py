@@ -191,6 +191,8 @@ def test_edit_needs_item_access_once_restricted(app, users):
     plain = "# cave:\n#   name: X\nprint('{}')\n"
     admin.put("/api/v1/scripts/x.py", json={"text": plain})
     op = sign_in(lan_client(app), "op", "pw-op-1234", users.op_totp)
+    assert op.put("/api/v1/scripts/x.py", json={"text": plain}).status_code == 403  # Operators can't edit by default
+    set_assignments(app.state.db, "test", "feature:edit_scripts", [("role", "operator")])  # until an Admin allows it
     assert op.put("/api/v1/scripts/x.py", json={"text": plain}).status_code == 200  # not restricted yet
     set_assignments(app.state.db, "test", "script:x.py", [("role", "household")])  # an Admin restricts it
     assert op.put("/api/v1/scripts/x.py", json={"text": plain}).status_code == 403
@@ -212,3 +214,15 @@ def test_reload_reloads_scripts(app, users):
     assert app.state.scripts.get("x.py").header.name == "New"
 
 
+
+
+def test_operator_runs_scripts_but_cannot_write_them(app, users):
+    admin = sign_in(lan_client(app), "admin", "pw-admin-1234", users.admin_totp)
+    plain = "# cave:\n#   name: X\nprint('{}')\n"
+    assert admin.put("/api/v1/scripts/x.py", json={"text": plain}).status_code == 200
+    op = sign_in(lan_client(app), "op", "pw-op-1234", users.op_totp)
+    assert [s["file"] for s in op.get("/api/v1/scripts").json()] == ["x.py"]
+    assert op.put("/api/v1/scripts/y.py?create=true", json={"text": plain}).status_code == 403
+    assert op.delete("/api/v1/scripts/x.py").status_code == 403
+    assert "feature:edit_scripts" not in op.get("/api/v1/me").json()["features"]
+    assert "feature:edit_scripts" in admin.get("/api/v1/me").json()["features"]

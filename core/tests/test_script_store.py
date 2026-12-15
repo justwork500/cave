@@ -20,6 +20,12 @@ def as_op(app, users):
     return sign_in(lan_client(app), "op", "pw-op-1234", users.op_totp)
 
 
+def as_editor_op(app, users):
+    """An Operator an Admin has allowed to edit scripts."""
+    set_assignments(app.state.db, "test", "feature:edit_scripts", [("role", "operator")])
+    return as_op(app, users)
+
+
 def test_load_creates_items(app, users):
     put(app, "disk.sh", PLAIN)
     put(app, "notes.txt", "ignored")
@@ -36,14 +42,20 @@ def test_bad_header_listed_in_config_errors_with_line(app, users):
     assert errors["scripts/bad.py"].startswith("bad.py:3: ")
 
 
-def test_operator_with_scripts_section_can_save_plain_script(app, users):
+def test_operator_cannot_save_scripts_by_default(app, users):
     r = as_op(app, users).put("/api/v1/scripts/disk.sh", json={"text": PLAIN})
+    assert r.status_code == 403
+    assert app.state.scripts.get("disk.sh") is None
+
+
+def test_operator_allowed_to_edit_can_save_plain_script(app, users):
+    r = as_editor_op(app, users).put("/api/v1/scripts/disk.sh", json={"text": PLAIN})
     assert r.status_code == 200, r.text
     assert app.state.scripts.get("disk.sh") is not None
 
 
 def test_secrets_need_admin_new_and_existing(app, users):
-    op = as_op(app, users)
+    op = as_editor_op(app, users)
     r = op.put("/api/v1/scripts/token.py", json={"text": SECRET})
     assert r.status_code == 403 and "secrets" in r.json()["detail"]
     assert as_admin(app, users).put("/api/v1/scripts/token.py", json={"text": SECRET}).status_code == 200
@@ -53,7 +65,7 @@ def test_secrets_need_admin_new_and_existing(app, users):
 
 
 def test_bad_header_is_422_with_line(app, users):
-    r = as_op(app, users).put("/api/v1/scripts/x.sh", json={"text": "# cave:\n#   name: X\n#   target: cave-host\n"})
+    r = as_editor_op(app, users).put("/api/v1/scripts/x.sh", json={"text": "# cave:\n#   name: X\n#   target: cave-host\n"})
     assert r.status_code == 422 and r.json()["detail"].startswith("x.sh:3: ")
 
 
