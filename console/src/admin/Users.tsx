@@ -17,6 +17,8 @@ export interface User {
   role: Role;
   enabled: boolean;
   expires_at: string | null;
+  has_totp?: boolean;
+  last_sign_in?: string | null;
 }
 
 export const ROLES: { id: Role; name: string }[] = [
@@ -147,6 +149,21 @@ function UserDrawer({ user, self, onClose }: { user: User; self: boolean; onClos
   const client = useQueryClient();
   const [tab, setTab] = useState<"details" | "groups">("details");
   const [deleting, setDeleting] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [password, setPassword] = useState("");
+  const [done, setDone] = useState("");
+  const reset = useMutation({
+    mutationFn: () => api.post(`/users/${encodeURIComponent(user.id)}/password`, { password }),
+    onSuccess: () => {
+      setResetting(false);
+      setPassword("");
+      setDone("Password changed. They were signed out everywhere.");
+    },
+  });
+  const signOut = useMutation({
+    mutationFn: () => api.post(`/users/${encodeURIComponent(user.id)}/sign-out`),
+    onSuccess: () => setDone("Signed out everywhere."),
+  });
   const [display, setDisplay] = useState(user.display_name);
   const save = useMutation({
     mutationFn: () => api.patch(`/users/${encodeURIComponent(user.id)}`, { display_name: display.trim() }),
@@ -176,7 +193,15 @@ function UserDrawer({ user, self, onClose }: { user: User; self: boolean; onClos
               <dt>Role</dt><dd>{role}</dd>
               <dt>Account</dt><dd>{user.enabled ? "Enabled" : "Disabled"}</dd>
               <dt>Expires</dt><dd>{user.expires_at ? when(user.expires_at) : "Never"}</dd>
+              <dt>Authenticator</dt><dd>{user.has_totp ? "Set up" : "Not set up"}</dd>
+              <dt>Last sign-in</dt><dd>{user.last_sign_in ? when(user.last_sign_in) : "Never"}</dd>
             </dl>
+            <div className="row start">
+              <Button onClick={() => setResetting(true)}>Reset password</Button>
+              <Button disabled={signOut.isPending} onClick={() => signOut.mutate()}>Sign out everywhere</Button>
+            </div>
+            {done && <p role="status">{done}</p>}
+            <ErrorBar error={signOut.error} />
             <p className="muted">Change the role, turn the account on or off, or set an expiry in the list.</p>
             <ErrorBar error={save.error} />
           </>
@@ -196,6 +221,32 @@ function UserDrawer({ user, self, onClose }: { user: User; self: boolean; onClos
           Delete
         </Button>
       </DrawerFooter>
+      {resetting && (
+        <Dialog open onOpenChange={(_, d) => !d.open && setResetting(false)}>
+          <DialogSurface>
+            <form onSubmit={(e) => {
+              e.preventDefault();
+              reset.mutate();
+            }}>
+              <DialogBody>
+                <DialogTitle>Reset password for {user.display_name || user.username}</DialogTitle>
+                <DialogContent className="stack">
+                  <Field label="New password" hint="At least 12 characters. Tell them in person; they should change it after signing in.">
+                    <Input type="password" value={password} autoComplete="new-password" onChange={(_, d) => setPassword(d.value)} />
+                  </Field>
+                  <ErrorBar error={reset.error} />
+                </DialogContent>
+                <DialogActions>
+                  <Button onClick={() => setResetting(false)}>Cancel</Button>
+                  <Button appearance="primary" type="submit" disabled={password.length < 12 || reset.isPending}>
+                    Reset password
+                  </Button>
+                </DialogActions>
+              </DialogBody>
+            </form>
+          </DialogSurface>
+        </Dialog>
+      )}
       {deleting && (
         <DeleteUser user={user} onClose={() => setDeleting(false)} onDeleted={() => {
           void client.invalidateQueries({ queryKey: ["users"] });
@@ -272,6 +323,10 @@ export function Users() {
               />
             ),
           },
+          { id: "mfa", label: "Authenticator", sort: (u) => (u.has_totp ? 1 : 0),
+            render: (u) => (u.has_totp ? "Set up" : "Not set up") },
+          { id: "last", label: "Last sign-in", sort: (u) => u.last_sign_in ?? "",
+            render: (u) => (u.last_sign_in ? when(u.last_sign_in) : "Never") },
           {
             label: "Expires",
             render: (u) => (

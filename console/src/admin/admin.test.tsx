@@ -231,3 +231,29 @@ describe("devices", () => {
     expect(screen.queryByRole("switch")).not.toBeInTheDocument();
   });
 });
+
+describe("people: authenticator, last sign-in, reset and sign out", () => {
+  it("shows the columns and resets a password", async () => {
+    const calls = mockApi({
+      "GET /users": [{ id: "s", username: "sam", display_name: "Sam", role: "household", enabled: true, expires_at: null,
+                       has_totp: false, last_sign_in: "2026-12-01T10:00:00+00:00" }],
+      "GET /groups": [],
+      "POST /users/s/password": [204, null],
+      "POST /users/s/sign-out": [204, null],
+    });
+    renderWith(<Users />);
+    expect(await screen.findByText("Not set up")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Open Sam" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Sign out everywhere" }));
+    expect(await screen.findByText("Signed out everywhere.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Reset password" }));  // the drawer's, before the dialog
+    const box = await screen.findByLabelText("New password");
+    await userEvent.type(box, "short");
+    await userEvent.clear(box);
+    await userEvent.type(box, "a-new-password-1");
+    const dialog = (await screen.findByText(/Reset password for Sam/)).closest<HTMLElement>('[role="dialog"]')!;
+    await userEvent.click(within(dialog).getByRole("button", { name: "Reset password" }));
+    expect(await screen.findByText(/Password changed/)).toBeInTheDocument();
+    expect(calls.find((c) => c.path === "/users/s/password")?.body).toEqual({ password: "a-new-password-1" });
+  });
+});

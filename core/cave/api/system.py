@@ -1,14 +1,18 @@
 """System API: local network ranges and trusted proxies, the HTTPS certificate, and MQTT status."""
 
+import tarfile
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
 
 from cryptography import x509
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
+from starlette.background import BackgroundTask
 
-from cave import tls
+from cave import audit, tls
 from cave.access import netconfig
 from cave.access.evaluate import evaluate
 from cave.access.items import get_item
@@ -30,6 +34,30 @@ class Networks(BaseModel):
 
 def _out(cfg: netconfig.NetConfig) -> dict[str, list[str]]:
     return {"local_ranges": list(cfg.local_ranges), "trusted_proxies": list(cfg.trusted_proxies)}
+
+
+@router.get("/backup")
+def download_backup(request: Request, p: Caller) -> FileResponse:
+    """The database and the config folder as one archive. It holds password hashes and authenticator secrets, so only
+    an Admin may take it; it leaves out secrets/ and .env, which stay on the server."""
+    _require(request, p, "section:system")
+    if not p.is_admin:
+        raise HTTPException(403, "Only an Admin can download a backup.")
+    db = get_db(request)
+    config_dir: Path = request.app.state.settings.config_dir
+    tmp = tempfile.TemporaryDirectory(prefix="cave-backup-")
+    snapshot = Path(tmp.name) / "cave.db"
+    db.backup_to(snapshot)
+    archive = Path(tmp.name) / "backup.tgz"
+    with tarfile.open(archive, "w:gz") as tar:
+        tar.add(snapshot, arcname="data/cave.db")
+        if config_dir.exists():
+            tar.add(config_dir, arcname="config")
+    audit.record(db, _actor(p), "system.backup", "system:backup", None, {"bytes": archive.stat().st_size})
+    name = f"cave-backup-{local_now().strftime('%Y%m%d-%H%M%S')}.tgz"
+    return FileResponse(archive, media_type="application/gzip", filename=name,
+                        background=BackgroundTask(tmp.cleanup),
+                        headers={"Cache-Control": "no-store"})
 
 
 @router.get("/time")
