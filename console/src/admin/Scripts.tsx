@@ -10,6 +10,8 @@ import type { Me } from "../api/types";
 import { YamlEditor } from "../editor/YamlEditor";
 import { useLeaveGuard } from "./LeaveGuard";
 import { slugOf } from "./Dashboards";
+import { Outcome } from "./outcome";
+import { DownloadButton, UploadButton } from "./transfer";
 import { DataTable, ErrorBar, Page, when } from "./Page";
 
 interface Param {
@@ -39,6 +41,8 @@ interface Run {
 }
 
 const LANGUAGE = { ps1: "PowerShell", py: "Python", sh: "Shell" } as const;
+/** One colour per language, so the badge tells them apart at a glance. */
+const BADGE = { ps1: "informative", py: "success", sh: "warning" } as const;
 const EDITOR = { ps1: "powershell", py: "python", sh: "shell" } as const;
 
 interface Listed {
@@ -47,6 +51,7 @@ interface Listed {
   language: Script["language"];
   allowed: boolean;
   last_outcome: string | null;
+  last_run_at: string | null;
 }
 
 /** A new script: the header CAVE reads, and a few lines that work, in the chosen language. */
@@ -105,8 +110,16 @@ export function Scripts() {
       navigate(`/admin/scripts/${encodeURIComponent(file)}`);
     },
   });
+  const upload = useMutation({
+    // create=true: an upload never replaces a script that has the same file name
+    mutationFn: ({ name: file, text }: { name: string; text: string }) =>
+      api.put(`/scripts/${encodeURIComponent(file)}?create=true`, { text }),
+    onSuccess: async (_, v) => {
+      await client.invalidateQueries({ queryKey: ["scripts"] });
+      navigate(`/admin/scripts/${encodeURIComponent(v.name)}`);
+    },
+  });
   const rows = list.data ?? [];
-  const outcome = (file: string) => rows.find((r) => r.file === file)?.last_outcome ?? "";
   return (
     <Page
       title="Scripts"
@@ -122,23 +135,39 @@ export function Scripts() {
             {(["py", "ps1", "sh"] as const).map((l) => <option key={l} value={l}>{LANGUAGE[l]}</option>)}
           </Select>
           <Button appearance="primary" type="submit" disabled={!slug || create.isPending}>Create script</Button>
+          <UploadButton label="Upload script" accept=".py,.ps1,.sh" disabled={upload.isPending}
+                        onFile={(name, text) => upload.mutate({ name, text })} />
         </form>
       )}
     >
-      <ErrorBar error={list.error ?? create.error} />
+      <ErrorBar error={list.error ?? create.error ?? upload.error} />
       <DataTable<Listed>
         label="Scripts"
         storageKey="scripts"
         rows={rows}
         rowKey={(s) => s.file}
         search={(s) => `${s.name} ${s.file}`}
-        filters={(["ps1", "py", "sh"] as const).map((l) => ({ id: l, label: LANGUAGE[l], test: (s) => s.language === l }))}
+        initialSort={{ col: "Name", up: true }}
+        filters={[
+          ...(["py", "ps1", "sh"] as const).map((l) => ({
+            id: l, group: "language", label: LANGUAGE[l], test: (s: Listed) => s.language === l,
+          })),
+          { id: "failed", group: "state", label: "Last run failed",
+            test: (s) => s.last_outcome === "failed" || s.last_outcome === "timed_out" },
+          { id: "never", group: "state", label: "Never run", test: (s) => !s.last_outcome },
+        ]}
         columns={[
           { label: "Name", sort: (s) => s.name.toLowerCase(),
-            render: (s) => <Link to={`/admin/scripts/${encodeURIComponent(s.file)}`}>{s.name}</Link> },
-          { label: "Language", sort: (s) => s.language,
-            render: (s) => <Badge appearance="tint" color="brand">{LANGUAGE[s.language]}</Badge> },
-          { label: "Last run", render: (s) => outcome(s.file).replaceAll("_", " ") },
+            render: (s) => (
+              <>
+                <Link to={`/admin/scripts/${encodeURIComponent(s.file)}`}>{s.name}</Link>
+                <span className="sub">{s.file}</span>
+              </>
+            ) },
+          { label: "Language", sort: (s) => LANGUAGE[s.language],
+            render: (s) => <Badge appearance="tint" color={BADGE[s.language]}>{LANGUAGE[s.language]}</Badge> },
+          { label: "Last run", sort: (s) => s.last_run_at ?? "",
+            render: (s) => <Outcome outcome={s.last_outcome} at={when(s.last_run_at)} never="Never run" /> },
         ]}
       />
     </Page>
@@ -234,11 +263,14 @@ export function ScriptEditor() {
   return (
     <Page
       title={s?.name ?? file}
-      commands={canEdit && (
-        <Button appearance="primary" disabled={text === undefined || text === s?.text || save.isPending}
+      commands={(
+        <>
+          {s && <DownloadButton filename={s.file} text={text ?? s.text} />}
+          {canEdit && <Button appearance="primary" disabled={text === undefined || text === s?.text || save.isPending}
                 onClick={() => save.mutate()}>
           Save
-        </Button>
+        </Button>}
+        </>
       )}
     >
       {guard.dialog}

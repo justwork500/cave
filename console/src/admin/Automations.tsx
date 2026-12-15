@@ -5,12 +5,14 @@ import {
 import { AddRegular, PlayRegular } from "@fluentui/react-icons";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { parse } from "yaml";
 import { api, message } from "../api/client";
 import type { Listed, Trace } from "../api/types";
 import { YamlEditor } from "../editor/YamlEditor";
 import { useLeaveGuard } from "./LeaveGuard";
+import { Outcome } from "./outcome";
+import { DownloadButton, UploadButton } from "./transfer";
 import { DataTable, DeleteButton, ErrorBar, Page, when } from "./Page";
 import { RECIPES, type Recipe } from "./recipes";
 import { SentenceBuilder, useChoices } from "./SentenceBuilder";
@@ -45,10 +47,6 @@ interface Run {
   trace: Trace;
 }
 
-const OUTCOME_WORDS: Record<Trace["outcome"], string> = {
-  finished: "Finished", stopped: "Stopped", failed: "Failed", cancelled: "Cancelled", conditions_not_met: "Conditions not met",
-};
-
 /** Automations and routines in one list: a type column and filter, the last outcome with when it ran. */
 function AutomationList() {
   const automations = useQuery({ queryKey: ["automations"], queryFn: () => api.get<Listed[]>("/automations") });
@@ -65,11 +63,6 @@ function AutomationList() {
     })),
   });
   const latest = (r: Row): Run | undefined => last[rows.indexOf(r)]?.data?.[0];
-  const outcome = (r: Row) => {
-    const run = latest(r);
-    if (!run) return r.allowed ? "Never run" : "";
-    return `${OUTCOME_WORDS[run.trace.outcome]}, ${when(run.started_at)}`;
-  };
   return (
     <>
       <ErrorBar error={automations.error ?? sequences.error} />
@@ -79,11 +72,14 @@ function AutomationList() {
         rowKey={(r) => `${r.kinds}/${r.id}`}
         search={(r) => r.name}
         storageKey="automations"
+        initialFilter={useSearchParams()[0].get("filter")}
+        initialSort={{ col: "Name", up: true }}
         filters={[
-          { id: "automations", label: "Automations", test: (r) => r.kinds === "automations" },
-          { id: "sequences", label: "Routines", test: (r) => r.kinds === "sequences" },
-          { id: "off", label: "Turned off", test: (r) => r.enabled === false },
-          { id: "failed", label: "Last run failed", test: (r) => latest(r)?.trace.outcome === "failed" },
+          { id: "automations", group: "type", label: "Automations", test: (r) => r.kinds === "automations" },
+          { id: "sequences", group: "type", label: "Routines", test: (r) => r.kinds === "sequences" },
+          { id: "off", group: "state", label: "Turned off", test: (r) => r.enabled === false },
+          { id: "failed", group: "state", label: "Last run failed", test: (r) => latest(r)?.trace.outcome === "failed" },
+          { id: "never", group: "state", label: "Never run", test: (r) => r.allowed && last[rows.indexOf(r)]?.isSuccess === true && !latest(r) },
         ]}
         columns={[
           {
@@ -94,11 +90,15 @@ function AutomationList() {
           },
           { id: "type", label: "Type", sort: (r) => r.kinds, render: (r) => (r.kinds === "automations" ? "Automation" : "Routine") },
           { id: "status", label: "Status", sort: (r) => (r.enabled === false ? 1 : 0),
-            render: (r) => (r.kinds === "sequences" ? "" : r.enabled === false ? "Turned off" : r.enabled ? "On" : "") },
-          { id: "when", label: "Starts", render: (r) => r.when ?? "" },
-          { id: "next_run", label: "Next run", sort: (r) => r.next_run ?? "9999",
+            render: (r) => (r.kinds === "sequences" ? "" : r.enabled === false
+              ? <span className="pill">Turned off</span> : r.enabled ? <span className="pill good">On</span> : "") },
+          { id: "when", label: "Starts", sort: (r) => (r.when ?? "").toLowerCase(), render: (r) => r.when ?? "" },
+          // turned-off and event-driven rows have no next run: they sort after the ones that do
+          { id: "next_run", label: "Next run", sort: (r) => (r.enabled === false ? "" : r.next_run) ?? "9999",
             render: (r) => (r.enabled === false ? "" : r.next_run ? when(r.next_run) : "") },
-          { id: "last_run", label: "Last run", sort: (r) => latest(r)?.started_at ?? "", render: outcome },
+          { id: "last_run", label: "Last run", sort: (r) => latest(r)?.started_at ?? "",
+            render: (r) => <Outcome outcome={latest(r)?.trace.outcome} at={when(latest(r)?.started_at ?? null)}
+                                    never={r.allowed ? "Never run" : ""} /> },
           { label: "Actions", required: true, render: (r) => <RunButton kinds={r.kinds} item={r} /> },
         ]}
       />
@@ -106,8 +106,36 @@ function AutomationList() {
   );
 }
 
+/** Which folder a YAML file belongs in, and its id, read from its top-level key; null when it is neither. */
+export function yamlKind(text: string): { kinds: Kinds; id: string } | null {
+  try {
+    const doc = parse(text, { version: "1.1" }) as Record<string, { id?: unknown } | undefined> | null;
+    for (const [key, kinds] of [["automation", "automations"], ["sequence", "sequences"]] as const) {
+      const id = doc?.[key]?.id;
+      if (typeof id === "string" && id) return { kinds, id };
+    }
+  } catch {
+    // not YAML: handled as "neither"
+  }
+  return null;
+}
+
 export function Automations() {
   const navigate = useNavigate();
+  const client = useQueryClient();
+  const imp = useMutation({
+    // create=true: an import never replaces an automation or routine with the same id
+    mutationFn: async (text: string) => {
+      const k = yamlKind(text);
+      if (!k) throw new Error("That file isn't an automation or a routine: it needs a top-level automation: or sequence: with an id.");
+      await api.put(`/${k.kinds}/${encodeURIComponent(k.id)}?create=true`, { yaml: text });
+      return k;
+    },
+    onSuccess: async (k) => {
+      await client.invalidateQueries({ queryKey: [k.kinds] });
+      navigate(`/admin/automations/${k.kinds}/${k.id}`);
+    },
+  });
   return (
     <Page
       title="Automations"
@@ -116,10 +144,13 @@ export function Automations() {
           <Button appearance="primary" icon={<AddRegular />} onClick={() => navigate("/admin/automations/new")}>
             New automation
           </Button>
+          <UploadButton label="Import YAML" accept=".yaml,.yml" disabled={imp.isPending}
+                        onFile={(_, text) => imp.mutate(text)} />
           <Button onClick={() => navigate("/admin/test-center")}>Test Center</Button>
         </>
       }
     >
+      <ErrorBar error={imp.error} />
       <AutomationList />
     </Page>
   );
@@ -286,6 +317,7 @@ export function AutomationEditor() {
                   onClick={() => setReviewing(true)}>
             Save
           </Button>
+          {!isNew && doc.data && <DownloadButton filename={`${id}.yaml`} text={original} />}
           {!isNew && doc.data && (
             <DeleteButton what={kinds === "sequences" ? "routine" : "automation"} name={doc.data.name}
                           pending={remove.isPending} onDelete={() => remove.mutate()} />
