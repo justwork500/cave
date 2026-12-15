@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -51,6 +51,22 @@ describe("creating a script", () => {
     expect(starterScript("ps1", "A")).toMatch(/^<#\ncave:\n {2}name: "A"\n#>/);
     expect(starterScript("py", "A")).toContain("# cave:\n#   name: \"A\"");
     expect(starterScript("sh", "A")).toContain("# cave:\n#   name: \"A\"");
+  });
+});
+
+describe("deleting a script", () => {
+  it("deletes only after you confirm", async () => {
+    const calls = mockApi({
+      "GET /scripts/disk.sh": {
+        file: "disk.sh", name: "Disk report", language: "sh", text: "echo hi",
+        header: { name: "Disk report", target: "sandbox", timeout: "PT1M", params: {}, secrets: [] },
+      },
+      "GET /scripts/disk.sh/runs": [], "GET /scripts": [], "DELETE /scripts/disk.sh": undefined,
+    });
+    at("/admin/scripts/disk.sh");
+    await userEvent.click(await screen.findByRole("button", { name: "Delete" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete script" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "DELETE")).toBeTruthy());
   });
 });
 
