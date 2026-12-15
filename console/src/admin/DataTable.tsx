@@ -24,11 +24,15 @@ export interface Filter<T> {
   id: string;
   label: string;
   test: (row: T) => boolean;
+  /** Filters in the same group are alternatives (picking one replaces the other); different groups combine. */
+  group?: string;
 }
 
 interface View {
   name: string;
   filter: string | null;
+  /** Every active filter; `filter` alone is what older saved views hold. */
+  filters?: string[];
   query: string;
   hidden: string[];
 }
@@ -47,7 +51,8 @@ function stored<V>(key: string, ok: (v: unknown) => v is V): V | null {
 const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
 const isViews = (v: unknown): v is View[] =>
   Array.isArray(v) && v.every((x) => x && typeof x.name === "string" && typeof x.query === "string"
-    && (x.filter === null || typeof x.filter === "string") && isStrings(x.hidden));
+    && (x.filter === null || typeof x.filter === "string") && (x.filters === undefined || isStrings(x.filters))
+    && isStrings(x.hidden));
 
 /**
  * The list pattern: search, filter pills, sortable columns, 50 rows a page. Opt in to more:
@@ -55,7 +60,7 @@ const isViews = (v: unknown): v is View[] =>
  * `onOpen` (Enter on a row). Arrow keys move between rows when either `selectable` or `onOpen` is set.
  */
 export function DataTable<T>({
-  label, rows, columns, rowKey, search, filters = [], initialFilter, rowClass, rowId,
+  label, rows, columns, rowKey, search, filters = [], initialFilter, initialSort, rowClass, rowId,
   selectable = false, rowSelectable, rowLabel, bulk, storageKey, onOpen,
 }: {
   label: string;
@@ -65,6 +70,8 @@ export function DataTable<T>({
   search?: (row: T) => string;
   filters?: Filter<T>[];
   initialFilter?: string | null;
+  /** Sort to start with: a column's label (or id) and the direction. */
+  initialSort?: { col: string; up: boolean };
   rowClass?: (row: T) => string | undefined;
   /** An id for the row, so a link can jump to it. */
   rowId?: (row: T) => string;
@@ -82,8 +89,8 @@ export function DataTable<T>({
   onOpen?: (row: T) => void;
 }) {
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState(initialFilter ?? null);
-  const [sort, setSort] = useState<{ col: string; up: boolean } | null>(null);
+  const [on, setOn] = useState<string[]>(initialFilter ? [initialFilter] : []);
+  const [sort, setSort] = useState<{ col: string; up: boolean } | null>(initialSort ?? null);
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [focusRow, setFocusRow] = useState(0);
@@ -97,9 +104,22 @@ export function DataTable<T>({
   const must = (c: Column<T>, i: number) => c.required ?? (i === 0 || c.label === "Actions");
   const shownColumns = columns.filter((c, i) => must(c, i) || !hidden.has(colId(c)));
   const pickable = columns.filter((c, i) => !must(c, i));
-  const active = filters.find((f) => f.id === filter);
+  const groupOf = (f: Filter<T>) => f.group ?? f.id;
+  const actives = filters.filter((f) => on.includes(f.id));
   const q = query.trim().toLowerCase();
-  let shown = rows.filter((r) => (!active || active.test(r)) && (!q || !search || search(r).toLowerCase().includes(q)));
+  const found = (r: T) => !q || !search || search(r).toLowerCase().includes(q);
+  const passes = (r: T, except?: string) => actives.every((f) => groupOf(f) === except || f.test(r));
+  let shown = rows.filter((r) => passes(r) && found(r));
+  /** How many rows a pill would show: the search and the other groups' filters apply, its own group's don't. */
+  const count = (f: Filter<T>) => rows.filter((r) => found(r) && passes(r, groupOf(f)) && f.test(r)).length;
+  const toggleFilter = (f: Filter<T>) => {
+    setOn((cur) => {
+      if (cur.includes(f.id)) return cur.filter((id) => id !== f.id);
+      const sameGroup = (id: string) => { const o = filters.find((x) => x.id === id); return o !== undefined && groupOf(o) === groupOf(f); };
+      return [...cur.filter((id) => !sameGroup(id)), f.id];
+    });
+    setPage(0);
+  };
   const by = sort && columns.find((c) => colId(c) === sort.col)?.sort;
   if (sort && by) {
     shown = [...shown].sort((a, b) => {
@@ -139,10 +159,11 @@ export function DataTable<T>({
     setViews(next);
     if (storageKey) save(`views.${storageKey}`, JSON.stringify(next));
   };
-  const matches = (v: View) => v.filter === filter && v.query === query
+  const viewFilters = (v: View) => v.filters ?? (v.filter ? [v.filter] : []);
+  const matches = (v: View) => viewFilters(v).length === on.length && viewFilters(v).every((id) => on.includes(id)) && v.query === query
     && v.hidden.length === hidden.size && v.hidden.every((h) => hidden.has(h));
   const apply = (v: View) => {
-    setFilter(v.filter);
+    setOn(viewFilters(v));
     setQuery(v.query);
     setColumns(new Set(v.hidden));
     setPage(0);
@@ -193,13 +214,12 @@ export function DataTable<T>({
               key={f.id}
               shape="circular"
               size="small"
-              checked={filter === f.id}
-              onClick={() => {
-                setFilter(filter === f.id ? null : f.id);
-                setPage(0);
-              }}
+              checked={on.includes(f.id)}
+              aria-label={f.label}
+              title={`${count(f)} here`}
+              onClick={() => toggleFilter(f)}
             >
-              {f.label}
+              {f.label} <span className="pill-count" aria-hidden="true">{count(f)}</span>
             </ToggleButton>
           ))}
           {storageKey && (
@@ -223,7 +243,7 @@ export function DataTable<T>({
                     e.preventDefault();
                     const name = naming.trim();
                     if (!name) return;
-                    keep([...views.filter((x) => x.name !== name), { name, filter, query, hidden: [...hidden] }]);
+                    keep([...views.filter((x) => x.name !== name), { name, filter: on[0] ?? null, filters: on, query, hidden: [...hidden] }]);
                     setNaming(null);
                   }}
                 >
@@ -322,7 +342,7 @@ export function DataTable<T>({
             })}
           </tbody>
         </table>
-        {shown.length === 0 && <p className="empty">Nothing here{q || active ? " matches" : " yet"}.</p>}
+        {shown.length === 0 && <p className="empty">Nothing here{q || actives.length > 0 ? " matches" : " yet"}.</p>}
       </div>
       {pages > 1 && (
         <div className="pager">

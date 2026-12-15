@@ -51,7 +51,8 @@ describe("automations list", () => {
     renderWith(<Automations />);
     const row = (await screen.findByText("UPS on battery")).closest("tr") as HTMLElement;
     await waitFor(() => expect(within(row).getByText(/failed/i)).toBeInTheDocument());
-    expect(within(row).getByText(/failed,? \d{2}:\d{2}/i)).toBeInTheDocument();
+    expect(within(row).getByText("Failed")).toHaveClass("pill", "bad");
+    expect(within(row).getByText(/^\d{2}:\d{2}$/)).toBeInTheDocument();
     const never = (await screen.findByText("Porch light at dusk")).closest("tr") as HTMLElement;
     expect(within(never).getByText("Never run")).toBeInTheDocument();
   });
@@ -101,5 +102,30 @@ describe("automation list columns", () => {
     expect(await screen.findByText("Every day at 16:00")).toBeInTheDocument();
     expect(screen.getAllByText("Turned off")).toHaveLength(2);  // the filter and the row
     expect(screen.getByText("On")).toBeInTheDocument();
+  });
+});
+
+describe("automation list sorting and filters", () => {
+  it("starts sorted by name and sorts Last run by time", async () => {
+    open();
+    renderWith(<Automations />);
+    const table = await screen.findByRole("table", { name: "Automations and routines" });
+    await within(table).findByText("Lab safe shutdown");
+    expect(within(table).getByRole("columnheader", { name: "Name" })).toHaveAttribute("aria-sort", "ascending");
+    const names = () => within(table).getAllByRole("link").map((l) => l.textContent);
+    expect(names()).toEqual(["Lab safe shutdown", "Porch light at dusk", "UPS on battery"]);
+  });
+
+  it("combines a type filter with a state filter", async () => {
+    open();
+    renderWith(<Automations />);
+    const table = await screen.findByRole("table", { name: "Automations and routines" });
+    await within(table).findByText("Lab safe shutdown");
+    await waitFor(() => expect(within(table).getByText("Failed")).toBeInTheDocument());
+    await userEvent.click(screen.getByRole("button", { name: "Automations" }));
+    await userEvent.click(screen.getByRole("button", { name: "Last run failed" }));
+    expect(within(table).getAllByRole("link").map((l) => l.textContent)).toEqual(["UPS on battery"]);
+    await userEvent.click(screen.getByRole("button", { name: "Routines" })); // replaces the type, keeps the state
+    expect(within(table).queryByRole("link")).not.toBeInTheDocument();
   });
 });

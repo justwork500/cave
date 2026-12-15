@@ -269,5 +269,8 @@ def test_list_returns_last_outcome(app, users, monkeypatch):
     setup(app, monkeypatch, "fails.py", FAILS)
     admin = sign_in(lan_client(app), "admin", "pw-admin-1234", users.admin_totp)
     assert admin.get("/api/v1/scripts").json()[0]["last_outcome"] is None
+    assert admin.get("/api/v1/scripts").json()[0]["last_run_at"] is None
     admin.post("/api/v1/scripts/fails.py/run", json={})
-    assert admin.get("/api/v1/scripts").json()[0]["last_outcome"] == "failed"
+    row = admin.get("/api/v1/scripts").json()[0]
+    assert row["last_outcome"] == "failed"
+    assert row["last_run_at"]

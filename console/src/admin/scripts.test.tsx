@@ -96,3 +96,40 @@ describe("an Operator who may run scripts but not edit them", () => {
     expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
   });
 });
+
+describe("script list and transfer", () => {
+  const list = [
+    { file: "a.py", name: "Alpha", language: "py", allowed: true, last_outcome: "failed", last_run_at: "2026-12-14T10:00:00Z" },
+    { file: "b.sh", name: "Beta", language: "sh", allowed: true, last_outcome: null, last_run_at: null },
+  ];
+
+  it("shows the file name, a coloured outcome, and combines language with last-run filters", async () => {
+    mockApi({ "GET /scripts": list });
+    at("/admin/scripts");
+    expect(await screen.findByText("a.py")).toBeInTheDocument();
+    expect(screen.getByText("Failed")).toHaveClass("pill", "bad");
+    expect(screen.getByText("Never run", { selector: "span.muted" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Shell" }));
+    await userEvent.click(screen.getByRole("button", { name: "Last run failed" }));
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("uploads a file as a new script and never replaces one", async () => {
+    const calls = mockApi({
+      "GET /scripts": list,
+      "PUT /scripts/up.ps1": { file: "up.ps1" },
+      "GET /scripts/up.ps1": {
+        file: "up.ps1", name: "Up", language: "ps1", text: "x",
+        header: { name: "Up", target: "sandbox", timeout: "PT1M", params: {}, secrets: [] },
+      },
+      "GET /scripts/up.ps1/runs": [],
+    });
+    at("/admin/scripts");
+    const input = await screen.findByLabelText("Upload script", { selector: "input" });
+    await userEvent.upload(input, new File(["Write-Output 1"], "up.ps1"));
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")).toBeDefined());
+    const put = calls.find((c) => c.method === "PUT")!;
+    expect(put.query).toBe("?create=true");
+    expect((put.body as { text: string }).text).toBe("Write-Output 1");
+  });
+});

@@ -137,6 +137,11 @@ class ScriptService:
         ).fetchall()
         return {r["script"]: r["outcome"] for r in rows}
 
+    def last_run_times(self) -> dict[str, str]:
+        """When each script last started, by file name (ISO 8601, as stored)."""
+        rows = self.db.execute("SELECT script, MAX(started_at) AS at FROM script_runs GROUP BY script").fetchall()
+        return {r["script"]: r["at"] for r in rows}
+
     def runs(self, file: str) -> list[dict[str, Any]]:
         rows = self.db.execute(
             "SELECT id, started_by, target, params, started_at, duration_ms, exit_code, outcome, log, result "
