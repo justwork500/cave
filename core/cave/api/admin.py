@@ -341,7 +341,8 @@ def get_audit(request: Request, p: Caller, limit: int = 100) -> list[dict[str, A
 # ---- API tokens ----
 
 class NewToken(BaseModel):
-    name: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=3, max_length=64)  # a name that says what uses it, not "x"
+    expires_in_days: int | None = Field(default=None, ge=1, le=3650)
 
 
 @router.post("/tokens", status_code=201)
@@ -350,7 +351,7 @@ def post_token(body: NewToken, request: Request, p: Caller) -> dict[str, str]:
         raise HTTPException(403, "An API token can't create more tokens.")
     _require(request, p, "feature:api_tokens", "use")
     assert p.user_id is not None
-    return {"token": tokens.create(get_db(request), _actor(p), p.user_id, body.name)}
+    return {"token": tokens.create(get_db(request), _actor(p), p.user_id, body.name.strip(), body.expires_in_days)}
 
 
 @router.get("/tokens")

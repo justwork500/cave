@@ -57,7 +57,7 @@ def test_disabled_owner_token_denied(app, users, garage):
 
 def test_create_requires_feature(app, users):
     c = sign_in(lan_client(app), "sam", "pw-sam-1234")
-    assert c.post("/api/v1/tokens", json={"name": "x"}).status_code == 403
+    assert c.post("/api/v1/tokens", json={"name": "Node-RED"}).status_code == 403
 
 
 def test_garbage_bearer_401(app, users):
@@ -77,3 +77,22 @@ def test_admin_sees_all_tokens(app, users):
     make_token(app, users)
     admin = sign_in(lan_client(app), "admin", "pw-admin-1234", users.admin_totp)
     assert len(admin.get("/api/v1/tokens").json()) == 1
+
+
+def test_list_shows_owner_last_used_and_expiry(app, users, garage):
+    token = make_token(app, users)
+    admin = sign_in(lan_client(app), "admin", "pw-admin-1234", users.admin_totp)
+    row = admin.get("/api/v1/tokens").json()[0]
+    assert row["owner"] == "sam" and row["last_used_at"] is None and row["expires_at"] is None
+    assert bearer(app, token).get("/api/v1/states").status_code == 200
+    assert admin.get("/api/v1/tokens").json()[0]["last_used_at"] is not None
+
+
+def test_names_must_say_something_and_expiry_is_enforced(app, users, garage):
+    give_sam_tokens(app)
+    c = sign_in(lan_client(app), "sam", "pw-sam-1234")
+    assert c.post("/api/v1/tokens", json={"name": "x"}).status_code == 422
+    token = c.post("/api/v1/tokens", json={"name": "Node-RED", "expires_in_days": 30}).json()["token"]
+    assert bearer(app, token).get("/api/v1/states").status_code == 200
+    app.state.db.execute("UPDATE api_tokens SET expires_at='2020-01-01T00:00:00+00:00'")
+    assert bearer(app, token).get("/api/v1/states").status_code == 401

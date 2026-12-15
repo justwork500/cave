@@ -35,7 +35,10 @@ function useTargets() {
     role: ROLES,
     screen: (screens.data ?? []).filter((s) => s.status !== "revoked").map((s) => ({ id: s.id, name: s.name })),
   };
-  const nameOf = (a: Assignment) => targets[a.kind].find((t) => t.id === a.id)?.name ?? a.id;
+  // someone deleted since they were given access has no name left: say so, instead of showing an id
+  const GONE: Record<Assignment["kind"], string> = { user: "Deleted person", group: "Deleted group", role: "Unknown role",
+                                                     screen: "Removed wall tablet" };
+  const nameOf = (a: Assignment) => targets[a.kind].find((t) => t.id === a.id)?.name ?? GONE[a.kind];
   return { targets, nameOf };
 }
 

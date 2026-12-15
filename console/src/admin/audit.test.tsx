@@ -18,11 +18,23 @@ describe("the audit log", () => {
         target: `user:${id}`, target_name: "ada", old: null, new: { role: "admin" } },
     ] });
     renderWith(<Audit />);
-    expect((await screen.findAllByText(`ada (user:${id})`)).length).toBe(2);  // the actor of one row, the target of the other
-    expect(screen.getByText(`sam (user:${other})`)).toBeInTheDocument();
+    expect((await screen.findAllByText("ada")).length).toBe(2);  // the actor of one row, the target of the other
+    expect(screen.getAllByText("ada")[0]).toHaveAttribute("title", expect.stringContaining("user:"));  // the id is one hover away
+    expect(screen.getByText("sam")).toHaveAttribute("title", `user:${other}`);
     expect(screen.getByText("system")).toBeInTheDocument();
     await userEvent.type(screen.getByRole("textbox", { name: "Search Audit log" }), "sam");
     expect(screen.queryByText("user.create")).not.toBeInTheDocument();
     expect(screen.getByText("user.update")).toBeInTheDocument();
+  });
+});
+
+describe("audit values", () => {
+  it("keeps text as text, so a changed file reads as lines, and exports whole values", async () => {
+    const { show, toCsv } = await import("./Logs");
+    expect(show("a: 1\nb: 2")).toBe("a: 1\nb: 2");
+    expect(show({ role: "guest" })).toBe('{\n  "role": "guest"\n}');
+    const csv = toCsv([{ time: "t", actor: "user:1", actor_name: "ada", action: "x", target: null, old: "a\nb", new: 'q"' }]);
+    expect(csv).toContain('"ada (user:1)"');
+    expect(csv).toContain('"q"""');
   });
 });

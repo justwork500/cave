@@ -1,5 +1,5 @@
 import {
-  Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Field, Input,
+  Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Field, Input, Select,
 } from "@fluentui/react-components";
 import { AddRegular, CopyRegular } from "@fluentui/react-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -12,14 +12,19 @@ interface Token {
   user_id: string;
   name: string;
   created_at: string;
+  owner: string | null;
+  owner_name: string | null;
+  last_used_at: string | null;
+  expires_at: string | null;
 }
 
 function NewToken({ onClose }: { onClose: () => void }) {
   const client = useQueryClient();
   const [name, setName] = useState("");
   const [copied, setCopied] = useState(false);
+  const [days, setDays] = useState("90");
   const create = useMutation({
-    mutationFn: () => api.post<{ token: string }>("/tokens", { name: name.trim() }),
+    mutationFn: () => api.post<{ token: string }>("/tokens", { name: name.trim(), expires_in_days: days === "never" ? undefined : Number(days) }),
     onSuccess: () => void client.invalidateQueries({ queryKey: ["tokens"] }),
   });
   const token = create.data?.token;
@@ -48,8 +53,16 @@ function NewToken({ onClose }: { onClose: () => void }) {
                   create.mutate();
                 }}
               >
-                <Field label="Token name" hint="What uses it, like Node-RED.">
+                <Field label="Token name" hint="What uses it, like Node-RED. At least 3 characters.">
                   <Input value={name} onChange={(_, d) => setName(d.value)} />
+                </Field>
+                <Field label="Stops working after" hint="A token acts as you, with everything you can do.">
+                  <Select value={days} onChange={(_, d) => setDays(d.value)}>
+                    <option value="30">30 days</option>
+                    <option value="90">90 days</option>
+                    <option value="365">1 year</option>
+                    <option value="never">Never</option>
+                  </Select>
                 </Field>
               </form>
             )}
@@ -63,7 +76,7 @@ function NewToken({ onClose }: { onClose: () => void }) {
             ) : (
               <>
                 <Button onClick={onClose}>Cancel</Button>
-                <Button appearance="primary" type="submit" form="new-token" disabled={!name.trim() || create.isPending}>
+                <Button appearance="primary" type="submit" form="new-token" disabled={name.trim().length < 3 || create.isPending}>
                   Create token
                 </Button>
               </>
@@ -102,7 +115,10 @@ export function Tokens() {
         search={(t) => t.name}
         columns={[
           { label: "Name", sort: (t) => t.name.toLowerCase(), render: (t) => t.name },
+          { label: "Owner", sort: (t) => t.owner ?? "", render: (t) => t.owner_name || t.owner || "" },
           { label: "Created", sort: (t) => t.created_at, render: (t) => when(t.created_at) },
+          { label: "Last used", sort: (t) => t.last_used_at ?? "", render: (t) => (t.last_used_at ? when(t.last_used_at) : "Never") },
+          { label: "Expires", sort: (t) => t.expires_at ?? "9999", render: (t) => (t.expires_at ? when(t.expires_at) : "Never") },
           {
             label: "Actions",
             render: (t) => (

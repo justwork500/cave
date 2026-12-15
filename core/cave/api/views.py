@@ -33,6 +33,8 @@ router = APIRouter(prefix="/api/v1")
 Caller = Annotated[Principal, Depends(current_principal)]
 CARD_ERROR = "(this card couldn't be shown)"
 SIGNIN_LABELS = {1: "signed in", 0: "wrong password or code", -1: "blocked (too many tries)"}
+FAILED_BECAUSE = {"unknown_user": "unknown username", "wrong_password": "wrong password", "wrong_code": "wrong code",
+                  "disabled": "account turned off", "expired": "account expired"}
 
 
 class _ViewerReader:
@@ -167,7 +169,7 @@ def signin_log(request: Request, p: Caller, limit: int = 100) -> list[dict[str, 
     item = get_item(db, "section:signin_log")
     if item is None or not evaluate(db, p, item, client_ip(request), net(request).local_ranges).allowed:
         raise HTTPException(403, "You don't have access to this.")
-    rows = db.execute("SELECT username, at, ok, ip FROM login_attempts ORDER BY rowid DESC LIMIT ?",
+    rows = db.execute("SELECT username, at, ok, ip, reason FROM login_attempts ORDER BY rowid DESC LIMIT ?",
                       (min(max(limit, 1), 1000),)).fetchall()
-    return [{"username": r["username"], "at": r["at"], "result": SIGNIN_LABELS.get(r["ok"], "unknown"),
+    return [{"username": r["username"], "at": r["at"], "result": FAILED_BECAUSE.get(r["reason"] or "", SIGNIN_LABELS.get(r["ok"], "unknown")),
              "ip": r["ip"]} for r in rows]
