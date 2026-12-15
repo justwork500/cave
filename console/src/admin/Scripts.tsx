@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api, message } from "../api/client";
+import type { Me } from "../api/types";
 import { YamlEditor } from "../editor/YamlEditor";
 import { useLeaveGuard } from "./LeaveGuard";
 import { slugOf } from "./Dashboards";
@@ -75,6 +76,12 @@ echo '{"status":"ok"}'
 `;
 }
 
+/** Only the server decides; this hides the editing controls from people it would refuse. Unknown counts as allowed. */
+function useCanEdit(): boolean {
+  const me = useQuery({ queryKey: ["me"], queryFn: () => api.get<Me>("/me"), retry: false });
+  return me.data?.features === undefined || me.data.features.includes("feature:edit_scripts");
+}
+
 const runs = (file: string) => api.get<Run[]>(`/scripts/${encodeURIComponent(file)}/runs`);
 
 /** The Scripts page: every script with its language and how its last run ended. */
@@ -84,6 +91,7 @@ export function Scripts() {
     queryFn: () => api.get<Listed[]>("/scripts"),
   });
   const client = useQueryClient();
+  const canEdit = useCanEdit();
   const navigate = useNavigate();
   const [name, setName] = useState("");
   const [language, setLanguage] = useState<Script["language"]>("py");
@@ -102,7 +110,7 @@ export function Scripts() {
   return (
     <Page
       title="Scripts"
-      commands={
+      commands={canEdit && (
         <form className="row start" onSubmit={(e) => {
           e.preventDefault();
           create.mutate();
@@ -115,7 +123,7 @@ export function Scripts() {
           </Select>
           <Button appearance="primary" type="submit" disabled={!slug || create.isPending}>Create script</Button>
         </form>
-      }
+      )}
     >
       <ErrorBar error={list.error ?? create.error} />
       <DataTable<Listed>
@@ -212,6 +220,7 @@ export function ScriptEditor() {
   const client = useQueryClient();
   const script = useQuery({ queryKey: ["script", file], queryFn: () => api.get<Script>(`/scripts/${encodeURIComponent(file)}`) });
   const log = useQuery({ queryKey: ["script-runs", file], queryFn: () => runs(file) });
+  const canEdit = useCanEdit();
   const [text, setText] = useState<string>();
   const guard = useLeaveGuard(text !== undefined && text !== script.data?.text);
   const save = useMutation({
@@ -225,12 +234,12 @@ export function ScriptEditor() {
   return (
     <Page
       title={s?.name ?? file}
-      commands={
+      commands={canEdit && (
         <Button appearance="primary" disabled={text === undefined || text === s?.text || save.isPending}
                 onClick={() => save.mutate()}>
           Save
         </Button>
-      }
+      )}
     >
       {guard.dialog}
       <ErrorBar error={script.error ?? save.error} />
@@ -246,7 +255,12 @@ export function ScriptEditor() {
               </MessageBarBody>
             </MessageBar>
           )}
-          <YamlEditor label="Script" language={EDITOR[s.language]} value={text ?? s.text} onChange={setText} />
+          {!canEdit && (
+            <MessageBar intent="info">
+              <MessageBarBody>You can run this script but not change it. Ask an Admin if it needs editing.</MessageBarBody>
+            </MessageBar>
+          )}
+          <YamlEditor label="Script" readOnly={!canEdit} language={EDITOR[s.language]} value={text ?? s.text} onChange={setText} />
           <TestRun script={s} />
           <section className="stack">
             <h2>Runs</h2>

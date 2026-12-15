@@ -6,7 +6,7 @@ def as_admin(client, users):
 
 
 def test_builtins_seeded_on_startup(app):
-    assert app.state.db.execute("SELECT count(*) FROM items WHERE builtin=1").fetchone()[0] == 12
+    assert app.state.db.execute("SELECT count(*) FROM items WHERE builtin=1").fetchone()[0] == 13
 
 
 def test_last_admin_cannot_be_disabled_or_demoted(client, users):

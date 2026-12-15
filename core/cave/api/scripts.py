@@ -44,6 +44,14 @@ def _may_manage(request: Request, p: Principal, file: str) -> None:
         raise HTTPException(403, "This script is restricted to others.")
 
 
+def _require_edit(request: Request, p: Principal) -> None:
+    """Running a script needs the Scripts section; writing one also needs this feature, which only Admins hold
+    until an Admin hands it to someone."""
+    item = get_item(get_db(request), "feature:edit_scripts")
+    if item is None or not evaluate(get_db(request), p, item, client_ip(request), net(request).local_ranges).allowed:
+        raise HTTPException(403, "Only people allowed to edit scripts can do this. You can still run them.")
+
+
 def _out(s: LoadedScript) -> dict[str, Any]:
     return {"file": s.file, "name": s.header.name, "language": s.language,
             "header": s.header.model_dump(mode="json"), "text": s.text}
@@ -79,6 +87,7 @@ def put_script(
     file: str, body: ScriptBody, request: Request, p: Caller, create: bool = False
 ) -> dict[str, Any]:
     _require(request, p, "section:scripts")
+    _require_edit(request, p)
     _may_manage(request, p, _name(file))
     try:
         return _out(scripts(request).save(file, body.text, p, create=create))
@@ -93,6 +102,7 @@ def put_script(
 @router.delete("/{file}", status_code=204)
 def delete_script(file: str, request: Request, p: Caller) -> None:
     _require(request, p, "section:scripts")
+    _require_edit(request, p)
     _may_manage(request, p, _name(file))
     try:
         scripts(request).delete(file, p)

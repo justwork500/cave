@@ -67,7 +67,8 @@ Set each secret on the CAVE server as an environment variable named `CAVE_SECRET
 
 ## Who can do what
 
-- **Edit, test-run and see run logs:** anyone with the **Scripts** section in Users and permissions. By default, that's Admins and Operators.
+- **Test-run and see run logs:** anyone with the **Scripts** section in Users and permissions. By default, that's Admins and Operators.
+- **Create, edit and delete scripts:** anyone with the **Create and edit scripts** feature. By default, only Admins. An Admin can give it to Operators or others in Users and permissions.
 - **Run a script directly:** whoever it's assigned to, as `script:<name>` in Users and permissions.
 - **Use a script in an automation or routine:** you need to be able to run that script yourself.
 - **Household members** run scripts through a dashboard button that starts a routine assigned to them.

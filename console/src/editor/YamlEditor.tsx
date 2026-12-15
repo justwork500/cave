@@ -9,13 +9,14 @@ let models = 0;
  * A YAML editor: Monaco with schema hints once it has loaded, a plain text box until then (and if it can't load).
  * Text only ever goes in as a model value, never as markup.
  */
-export function YamlEditor({ label, value, onChange, schema = "automation", language = "yaml" }: {
+export function YamlEditor({ label, value, onChange, schema = "automation", language = "yaml", readOnly = false }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   schema?: "automation" | "sequence" | "dashboard";
   /** Scripts reuse the editor with their own highlighting and no schema. */
   language?: "yaml" | "powershell" | "python" | "shell";
+  readOnly?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<import("monaco-editor").editor.IStandaloneCodeEditor>(undefined);
@@ -39,7 +40,7 @@ export function YamlEditor({ label, value, onChange, schema = "automation", lang
         const model = monaco.editor.createModel(initial.current, language, monaco.Uri.parse(`file:///${name}`));
         const ed = monaco.editor.create(host.current, {
           model, automaticLayout: true, minimap: { enabled: false }, tabSize: 2, fontSize: 13,
-          ariaLabel: label, scrollBeyondLastLine: false,
+          ariaLabel: label, scrollBeyondLastLine: false, readOnly,
         });
         ed.onDidChangeModelContent(() => latest.current(ed.getValue()));
         editor.current = ed;
@@ -52,7 +53,7 @@ export function YamlEditor({ label, value, onChange, schema = "automation", lang
       editor.current?.getModel()?.dispose();
       editor.current?.dispose();
     };
-  }, [label, schema, language]);
+  }, [label, schema, language, readOnly]);
 
   useEffect(() => {
     const ed = editor.current;
@@ -73,6 +74,7 @@ export function YamlEditor({ label, value, onChange, schema = "automation", lang
           resize="vertical"
           value={value}
           spellCheck={false}
+          readOnly={readOnly}
           onChange={(_, d) => onChange(d.value)}
         />
       )}
