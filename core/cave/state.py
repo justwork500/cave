@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import re
+import time
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -85,6 +86,9 @@ def _put(q: "asyncio.Queue[Event]", event: Event) -> None:
         q.put_nowait(OVERFLOW)
 
 
+CAUSE_WINDOW = 30.0  # seconds a command is remembered as the reason the device then changed
+
+
 @dataclass
 class StateMachine:
     bus: EventBus
@@ -92,6 +96,7 @@ class StateMachine:
     _states: dict[str, State] = field(default_factory=dict)
     _handlers: dict[str, CommandHandler] = field(default_factory=dict)
     _entity_handlers: dict[str, CommandHandler] = field(default_factory=dict)
+    _caused: dict[str, tuple[str, float]] = field(default_factory=dict)  # entity -> (who commanded it, when)
 
     def register(self, entity: Entity) -> None:
         m = _ENTITY_ID.match(entity.entity_id)
@@ -140,9 +145,16 @@ class StateMachine:
         else:
             self._entity_handlers[entity_id] = handler
 
-    async def command(self, entity_id: str, command: str, args: dict[str, Any]) -> None:
+    def cause(self, entity_id: str) -> str | None:
+        """Who sent the last command to this device, if it was a moment ago: what a change just now is put down to."""
+        c = self._caused.get(entity_id)
+        return c[0] if c is not None and time.monotonic() - c[1] <= CAUSE_WINDOW else None
+
+    async def command(self, entity_id: str, command: str, args: dict[str, Any], source: str | None = None) -> None:
         entity = self._entities[entity_id]
         handler = self._entity_handlers.get(entity_id) or self._handlers[entity.capability]
         state = self._states.get(entity_id)
         args = check_command(entity.capability, command, args, state.attributes if state else {})
+        if source is not None:
+            self._caused[entity_id] = (source, time.monotonic())
         await handler(entity_id, command, args)

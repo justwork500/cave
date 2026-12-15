@@ -27,7 +27,7 @@ class FakeEffects:
         self.wait_result = wait_result
         self.script_result = script_result or {"status": "ok"}
 
-    async def call(self, entity_id: str, command: str, args: dict[str, Any]) -> None:
+    async def call(self, entity_id: str, command: str, args: dict[str, Any], source: str | None = None) -> None:
         self.calls.append(("call", entity_id, command, args))
         if self.reader is not None and command in ("turn_on", "turn_off"):
             self.reader.values[entity_id] = command[5:]
