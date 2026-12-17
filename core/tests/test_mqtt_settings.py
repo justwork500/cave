@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from typing import ClassVar
 
 import pytest
 import yaml
@@ -16,7 +17,7 @@ from tests.conftest import sign_in
 class FakeService:
     """Stands in for the real connection: tests never reach a broker."""
 
-    started: list[FakeService] = []
+    started: ClassVar[list[FakeService]] = []
 
     def __init__(self, cfg: MqttConfig, db, states, password) -> None:
         self.cfg, self.password = cfg, password
