@@ -10,6 +10,7 @@ import { api, message } from "../api/client";
 import type { AccessInfo, DeviceDetails, EntityView, FullEntity, HistoryRow, Me, UsedBy } from "../api/types";
 import { SWITCHABLE, isFull, stateText, useLiveState } from "../cards/entity";
 import { AddDevice } from "./AddDevice";
+import { AddToDashboard } from "./AddToDashboard";
 import { DataTable, ErrorBar, Page, RenameDialog, when } from "./Page";
 
 interface Area {
@@ -207,11 +208,12 @@ function AccessTab({ entity }: { entity: FullEntity }) {
 }
 
 /** One device in a drawer beside the list: its details to edit, and what uses it. */
-function DeviceDrawer({ entity, areas, onClose, canSeeAccess }: {
-  entity: FullEntity; areas: Area[]; onClose: () => void; canSeeAccess: boolean;
+function DeviceDrawer({ entity, areas, onClose, canSeeAccess, canAddToDashboard }: {
+  entity: FullEntity; areas: Area[]; onClose: () => void; canSeeAccess: boolean; canAddToDashboard: boolean;
 }) {
   const client = useQueryClient();
   const [tab, setTab] = useState<"details" | "used-by" | "history" | "access">("details");
+  const [placing, setPlacing] = useState(false);
   const [name, setName] = useState(entity.name);
   const [area, setArea] = useState(entity.area_id ?? "");
   const save = useMutation({
@@ -274,8 +276,10 @@ function DeviceDrawer({ entity, areas, onClose, canSeeAccess }: {
             Save
           </Button>
         )}
+        {canAddToDashboard && <Button onClick={() => setPlacing(true)}>Add to dashboard</Button>}
         <Button onClick={onClose}>{tab === "details" ? "Cancel" : "Close"}</Button>
       </DrawerFooter>
+      {placing && <AddToDashboard entity={entity} onClose={() => setPlacing(false)} />}
     </OverlayDrawer>
   );
 }
@@ -498,7 +502,8 @@ export function Devices() {
       <Rooms areas={areas.data ?? []} />
       {editing && (
         <DeviceDrawer entity={editing} areas={areas.data ?? []} onClose={() => setEditing(null)}
-                      canSeeAccess={Boolean(me?.sections.includes("section:devices") && me.sections.includes("section:users"))} />
+                      canSeeAccess={Boolean(me?.sections.includes("section:devices") && me.sections.includes("section:users"))}
+                      canAddToDashboard={Boolean(me?.sections.includes("section:dashboards"))} />
       )}
       {adding && <AddDevice onClose={() => setAdding(false)} />}
     </Page>
