@@ -39,6 +39,21 @@ export function toCsv(rows: AuditEntry[]): string {
   return [head, ...body].join("\r\n");
 }
 
+/** The sign-in log as a CSV file: when, who, what happened and from where. */
+export function signInsCsv(rows: SignIn[]): string {
+  return [["When", "Username", "Result", "From"].join(","),
+          ...rows.map((s) => [s.at, s.username, s.result, s.ip].map(csvCell).join(","))].join("\r\n");
+}
+
+function saveCsv(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${name}-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 const DAY = 24 * 60 * 60 * 1000;
 const since = (days: number) => (e: AuditEntry) => Date.now() - new Date(e.time).getTime() <= days * DAY;
 
@@ -49,14 +64,7 @@ export function Audit() {
     <Page
       title="Audit log"
       commands={
-        <Button disabled={!log.data?.length} onClick={() => {
-          const url = URL.createObjectURL(new Blob([toCsv(log.data ?? [])], { type: "text/csv" }));
-          const a = document.createElement("a");
-          a.href = url;
-          a.download = `cave-audit-${new Date().toISOString().slice(0, 10)}.csv`;
-          a.click();
-          URL.revokeObjectURL(url);
-        }}>
+        <Button disabled={!log.data?.length} onClick={() => saveCsv("cave-audit", toCsv(log.data ?? []))}>
           Export CSV
         </Button>
       }
@@ -91,7 +99,14 @@ export function SignIns() {
   const log = useQuery({ queryKey: ["signins"], queryFn: () => api.get<SignIn[]>("/signin-log?limit=1000") });
   const results = [...new Set((log.data ?? []).map((s) => s.result))];
   return (
-    <Page title="Sign-in log">
+    <Page
+      title="Sign-in log"
+      commands={
+        <Button disabled={!log.data?.length} onClick={() => saveCsv("cave-signins", signInsCsv(log.data ?? []))}>
+          Export CSV
+        </Button>
+      }
+    >
       <ErrorBar error={log.error} />
       <DataTable<SignIn>
         label="Sign-in log"
