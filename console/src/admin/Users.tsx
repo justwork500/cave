@@ -144,10 +144,61 @@ function UserGroups({ user }: { user: User }) {
   );
 }
 
+interface PersonAccess {
+  who: string;
+  where: "home" | "away";
+  items: { id: string; name: string; kind: "dashboard" | "action" | "section" | "feature"; allowed: boolean;
+           reason?: string; missing?: boolean }[];
+  devices: { controllable: number; total: number };
+}
+
+const KIND_NAME: Record<PersonAccess["items"][number]["kind"], string> = {
+  dashboard: "Dashboards", action: "Actions", section: "Console sections", feature: "Features",
+};
+
+/** What this person can open and use, and why not for the rest, at home or away. The server answers as them. */
+function UserAccess({ user }: { user: User }) {
+  const [where, setWhere] = useState<"home" | "away">("home");
+  const access = useQuery({
+    queryKey: ["person-access", user.id, where],
+    queryFn: () => api.get<PersonAccess>(`/users/${encodeURIComponent(user.id)}/access?where=${where}`),
+    placeholderData: (previous) => previous,
+  });
+  if (access.isPending) return <Spinner label="Loading…" />;
+  if (access.isError) return <ErrorBar error={access.error} />;
+  const { items, devices } = access.data;
+  const kinds = (Object.keys(KIND_NAME) as (keyof typeof KIND_NAME)[])
+    .map((k) => ({ k, rows: items.filter((i) => i.kind === k && !i.missing) })).filter((g) => g.rows.length > 0);
+  return (
+    <>
+      <Field label="Where">
+        <Select value={where} onChange={(_, d) => setWhere(d.value as "home" | "away")}>
+          <option value="home">On the home network</option>
+          <option value="away">Away from home</option>
+        </Select>
+      </Field>
+      <p>Can control {devices.controllable} of {devices.total} devices.</p>
+      {kinds.map(({ k, rows }) => (
+        <section key={k}>
+          <h3>{KIND_NAME[k]}</h3>
+          <ul className="found">
+            {rows.map((i) => (
+              <li key={i.id}>
+                <b>{i.name}</b>
+                <span className="muted">{i.allowed ? "Can use" : `Can't use. ${i.reason ?? ""}`}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </>
+  );
+}
+
 /** One person in a drawer beside the list: their details, their groups, and deleting the account. */
 function UserDrawer({ user, self, onClose }: { user: User; self: boolean; onClose: () => void }) {
   const client = useQueryClient();
-  const [tab, setTab] = useState<"details" | "groups">("details");
+  const [tab, setTab] = useState<"details" | "groups" | "access">("details");
   const [deleting, setDeleting] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [password, setPassword] = useState("");
@@ -181,6 +232,7 @@ function UserDrawer({ user, self, onClose }: { user: User; self: boolean; onClos
         <TabList selectedValue={tab} onTabSelect={(_, t) => setTab(t.value as typeof tab)}>
           <Tab value="details">Details</Tab>
           <Tab value="groups">Groups</Tab>
+          <Tab value="access">Access</Tab>
         </TabList>
       </DrawerHeader>
       <DrawerBody className="stack">
@@ -205,6 +257,8 @@ function UserDrawer({ user, self, onClose }: { user: User; self: boolean; onClos
             <p className="muted">Change the role, turn the account on or off, or set an expiry in the list.</p>
             <ErrorBar error={save.error} />
           </>
+        ) : tab === "access" ? (
+          <UserAccess user={user} />
         ) : (
           <UserGroups user={user} />
         )}

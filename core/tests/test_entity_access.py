@@ -96,3 +96,41 @@ def test_needs_both_the_devices_and_users_sections(app, users, garage):
     op = sign_in(lan_client(app), "op", "pw-op-1234", users.op_totp)  # has Devices, not Users and permissions
     assert get(op, "light.kids_room").status_code == 403
     assert get(op, "light.kids_room", **{"as": f"user:{users.sam.id}"}).status_code == 403
+
+
+def person(c, user, **params):
+    return c.get(f"/api/v1/users/{user}/access", params=params)
+
+
+def test_person_access_lists_what_they_can_use_and_why_not(app, users, garage):
+    r = person(as_admin(app, users), users.sam.id)
+    assert r.status_code == 200
+    body = r.json()
+    by_id = {i["id"]: i for i in body["items"]}
+    assert body["who"] == "sam"
+    assert by_id["dashboard:kids"]["allowed"] is True
+    assert by_id["dashboard:garage"]["allowed"] is False
+    assert by_id["dashboard:garage"]["reason"] == "They aren't assigned to it."
+    assert body["devices"]["controllable"] < body["devices"]["total"]
+
+
+def test_person_access_away_shows_the_home_network_rule(app, users, garage):
+    app.state.db.execute("UPDATE items SET network='local' WHERE id='dashboard:kids'")
+    by_id = {i["id"]: i for i in person(as_admin(app, users), users.sam.id, where="away").json()["items"]}
+    assert by_id["dashboard:kids"]["allowed"] is False
+    assert by_id["dashboard:kids"]["reason"] == "It only works on the home network."
+
+
+def test_person_access_admin_can_use_everything_enabled(app, users, garage):
+    body = person(as_admin(app, users), users.admin.id).json()
+    assert all(i["allowed"] for i in body["items"] if i["id"] != "x")
+    assert body["devices"]["controllable"] == body["devices"]["total"]
+
+
+def test_person_access_needs_the_people_section(app, users, garage):
+    c = sign_in(lan_client(app), "sam", "pw-sam-1234")
+    assert person(c, users.admin.id).status_code == 403
+
+
+def test_person_access_unknown_person_404(app, users, garage):
+    assert person(as_admin(app, users), "nobody").status_code == 404

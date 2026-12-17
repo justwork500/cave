@@ -30,6 +30,26 @@ describe("people drawer", () => {
     await expectAccessible(container);
   });
 
+  it("shows what the person can use and why not", async () => {
+    mockApi({
+      "GET /users": [SAM], "GET /groups": [],
+      "GET /users/u2/access": {
+        who: "sam", where: "home", devices: { controllable: 3, total: 9 },
+        items: [
+          { id: "dashboard:kids", name: "Kids", kind: "dashboard", allowed: true },
+          { id: "dashboard:garage", name: "Garage Door Control", kind: "dashboard", allowed: false,
+            reason: "They aren't assigned to it." },
+        ],
+      },
+    });
+    renderWith(<Users />);
+    await userEvent.click(await screen.findByRole("button", { name: "Open Sam" }));
+    await userEvent.click(await screen.findByRole("tab", { name: "Access" }));
+    expect(await screen.findByText("Can control 3 of 9 devices.")).toBeInTheDocument();
+    expect(screen.getByText("Can use")).toBeInTheDocument();
+    expect(screen.getByText(/Can't use\. They aren't assigned to it\./)).toBeInTheDocument();
+  });
+
   it("deletes only after a confirmation that says what happens", async () => {
     const calls = people();
     renderWith(<Users />);
