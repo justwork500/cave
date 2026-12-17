@@ -62,7 +62,7 @@ Press **Ctrl K** (**Cmd K** on a Mac) or choose **Search** to jump anywhere. It 
     - **Assign** restricts the row to users, groups, roles or screens.
 
     Each change saves on its own, with an **Undo**. Everything here works from the keyboard alone.
-  - **API tokens** creates tokens for other programs. A token is shown once: copy it then.
+  - **API tokens** creates tokens for other programs. A token is shown once: copy it then. Choose what it can do: read only, read plus controlling devices and running automations, or everything you can do. A token never does more than its owner can.
 - **System** sets the local network ranges and trusted proxies, and shows the certificate's fingerprint and expiry. It also lists config files that didn't load, each linked to its editor. The **Audit log** shows every change, with the values before and after, and the **Sign-in log** shows every sign-in attempt.
 
 ### Lists

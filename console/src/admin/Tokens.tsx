@@ -16,15 +16,23 @@ interface Token {
   owner_name: string | null;
   last_used_at: string | null;
   expires_at: string | null;
+  scope: "read" | "control" | "full";
 }
+
+const SCOPES: Record<Token["scope"], string> = {
+  read: "Read only",
+  control: "Read, control devices and run automations",
+  full: "Everything I can do",
+};
 
 function NewToken({ onClose }: { onClose: () => void }) {
   const client = useQueryClient();
   const [name, setName] = useState("");
   const [copied, setCopied] = useState(false);
   const [days, setDays] = useState("90");
+  const [scope, setScope] = useState<Token["scope"]>("read");
   const create = useMutation({
-    mutationFn: () => api.post<{ token: string }>("/tokens", { name: name.trim(), expires_in_days: days === "never" ? undefined : Number(days) }),
+    mutationFn: () => api.post<{ token: string }>("/tokens", { name: name.trim(), expires_in_days: days === "never" ? undefined : Number(days), scope }),
     onSuccess: () => void client.invalidateQueries({ queryKey: ["tokens"] }),
   });
   const token = create.data?.token;
@@ -56,7 +64,12 @@ function NewToken({ onClose }: { onClose: () => void }) {
                 <Field label="Token name" hint="What uses it, like Node-RED. At least 3 characters.">
                   <Input value={name} onChange={(_, d) => setName(d.value)} />
                 </Field>
-                <Field label="Stops working after" hint="A token acts as you, with everything you can do.">
+                <Field label="What it can do" hint="A token never does more than you can. Choose the least it needs.">
+                  <Select value={scope} onChange={(_, d) => setScope(d.value as Token["scope"])}>
+                    {(Object.keys(SCOPES) as Token["scope"][]).map((k) => <option key={k} value={k}>{SCOPES[k]}</option>)}
+                  </Select>
+                </Field>
+                <Field label="Stops working after">
                   <Select value={days} onChange={(_, d) => setDays(d.value)}>
                     <option value="30">30 days</option>
                     <option value="90">90 days</option>
@@ -115,6 +128,7 @@ export function Tokens() {
         search={(t) => t.name}
         columns={[
           { label: "Name", sort: (t) => t.name.toLowerCase(), render: (t) => t.name },
+          { label: "Can do", sort: (t) => t.scope, render: (t) => SCOPES[t.scope] ?? t.scope },
           { label: "Owner", sort: (t) => t.owner ?? "", render: (t) => t.owner_name || t.owner || "" },
           { label: "Created", sort: (t) => t.created_at, render: (t) => when(t.created_at) },
           { label: "Last used", sort: (t) => t.last_used_at ?? "", render: (t) => (t.last_used_at ? when(t.last_used_at) : "Never") },
