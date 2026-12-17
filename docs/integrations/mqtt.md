@@ -15,6 +15,8 @@ broker:
 
 Set the broker password in the environment variable `CAVE_MQTT_PASSWORD`. It never goes in a config file, because config files are meant to be kept in Git. Then restart CAVE.
 
+Or do it from the console: **System › Network and certificate › MQTT broker** edits the address, port, user name, TLS and prefix, and can save the password (kept encrypted in CAVE's database, never shown again). Saving reconnects straight away and keeps any hand-written entities, but removes comments from `mqtt.yaml`. A password saved there replaces `CAVE_MQTT_PASSWORD`.
+
 The connection status, the device count and anything CAVE couldn't use are shown at `GET /api/v1/system/mqtt`, and later on the console's Home page. If the broker is down, CAVE keeps running and retries, waiting 1, 2, 4 … up to 60 seconds between tries.
 
 ## Make your devices announce themselves

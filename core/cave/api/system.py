@@ -9,7 +9,7 @@ from typing import Annotated, Any
 from cryptography import x509
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
 from cave import audit, tls
@@ -20,6 +20,9 @@ from cave.access.model import Principal
 from cave.api.admin import _actor, _require
 from cave.api.deps import client_ip, current_principal, get_db, net
 from cave.clock import local_now, zone_name
+from cave.config.store import write_atomic
+from cave.integrations.mqtt import config as mqtt_config
+from cave.integrations.mqtt import control as mqtt_control
 from cave.integrations.mqtt.client import MqttService
 from cave.state import EventBus, StateMachine
 
@@ -144,3 +147,62 @@ def get_mqtt(request: Request, p: Caller) -> dict[str, Any]:
     b = service.cfg.broker
     return {"status": service.status, "broker": f"{b.host}:{b.port}", "last_error": service.last_error,
             **service.bridge.status()}
+
+
+class MqttSettings(BaseModel):
+    host: str = Field(min_length=1, max_length=253, pattern=r"^[A-Za-z0-9._:\-]+$")
+    port: int = Field(default=1883, ge=1, le=65535)
+    username: str | None = Field(default=None, max_length=256)
+    tls: bool = False
+    discovery_prefix: str = Field(default="homeassistant", min_length=1, max_length=128, pattern=r"^[^#+\s]+$")
+    password: str | None = None  # None keeps the saved one. Never echoed back, never logged.
+    clear_password: bool = False
+
+
+def _mqtt_settings_out(request: Request) -> dict[str, Any]:
+    raw = mqtt_control.read_raw(request.app.state.settings.config_dir)
+    broker = raw.get("broker")
+    b: dict[str, Any] = broker if isinstance(broker, dict) else {}
+    _, source = mqtt_control.password(request.app)
+    return {
+        "configured": bool(b), "host": b.get("host", ""), "port": b.get("port", 1883), "username": b.get("username"),
+        "tls": bool(b.get("tls", False)), "discovery_prefix": raw.get("discovery_prefix", "homeassistant"),
+        "password_source": source, "manual_entities": len(raw.get("entities") or []),
+    }
+
+
+@router.get("/mqtt/settings")
+def get_mqtt_settings(request: Request, p: Caller) -> dict[str, Any]:
+    _require(request, p, "section:system")
+    return _mqtt_settings_out(request)
+
+
+@router.put("/mqtt/settings")
+async def put_mqtt_settings(body: MqttSettings, request: Request, p: Caller) -> dict[str, Any]:
+    """Saves the broker in config/mqtt.yaml (hand-written entities stay), keeps the password encrypted in the
+    database, and reconnects now. The old and new values go to the audit log; the password never does."""
+    _require(request, p, "section:system")
+    if body.password is not None and len(body.password) > 256:  # not a model limit: FastAPI's 422 would echo it
+        raise HTTPException(422, "That's too long to be a broker password.")
+    config_dir: Path = request.app.state.settings.config_dir
+    old = _mqtt_settings_out(request)
+    broker = {"host": body.host, "port": body.port, "username": body.username or None, "tls": body.tls or None}
+    previous = (config_dir / "mqtt.yaml").read_text(encoding="utf-8") if (config_dir / "mqtt.yaml").exists() else None
+    mqtt_control.write_broker(config_dir, broker, body.discovery_prefix)
+    try:  # the same loader CAVE starts with: a file it would refuse is never left behind
+        mqtt_config.load(config_dir / "mqtt.yaml")
+    except mqtt_config.ConfigError as e:
+        if previous is None:
+            (config_dir / "mqtt.yaml").unlink()
+        else:
+            write_atomic(config_dir / "mqtt.yaml", previous)
+        raise HTTPException(422, str(e)) from e
+    creds = request.app.state.credentials
+    if body.clear_password:
+        creds.delete(*mqtt_control.CREDENTIAL, _actor(p))
+    elif body.password:
+        creds.set(*mqtt_control.CREDENTIAL, body.password, _actor(p))
+    await mqtt_control.restart(request.app)
+    new = _mqtt_settings_out(request)
+    audit.record(get_db(request), _actor(p), "mqtt.settings", "system:mqtt", old, new)
+    return new
