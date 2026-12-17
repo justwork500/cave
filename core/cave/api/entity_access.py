@@ -9,7 +9,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from cave.access.evaluate import can_control, evaluate
-from cave.access.items import get_assignments, get_item, items_containing
+from cave.access.items import get_assignments, get_item, items_containing, list_items
 from cave.access.model import Item, Principal
 from cave.api.deps import current_principal, get_db, net, now, principal_for_user, screen_principal
 from cave.api.entities import get_states, may_manage
@@ -91,3 +91,40 @@ def entity_access(
                         for i in items if i not in via and not who.is_admin],
         }
     return {"items": [_item(db, i) for i in items], "preview": preview}
+
+
+def _why_not(item: Item, away: bool) -> str:
+    if item.status == "disabled":
+        return "It's turned off."
+    if item.visibility == "hide":
+        return "It's hidden from everyone but Admins."
+    if item.network == "local" and away:
+        return "It only works on the home network."
+    return "They aren't assigned to it."
+
+
+@router.get("/users/{user_id}/access")
+def person_access(
+    user_id: str, request: Request, p: Caller, where: Annotated[Literal["home", "away"], Query()] = "home",
+) -> dict[str, Any]:
+    """Everything one person can open or use, and why not for the rest: the same `evaluate` their own requests go
+    through, asked as them. Needs the People section. Device control is counted from the same check."""
+    if not may_manage(request, p, "section:users"):
+        raise HTTPException(403, "You don't have access to this.")
+    db = get_db(request)
+    who, label = _who(db, f"user:{user_id}")
+    ranges = net(request).local_ranges
+    ip = AWAY if where == "away" else ipaddress.ip_network(ranges[0]).network_address if ranges else AWAY
+    config = request.app.state.config
+    items: list[dict[str, Any]] = []
+    for item in list_items(db):
+        d = evaluate(db, who, item, ip, ranges)
+        row: dict[str, Any] = {"id": item.id, "name": item.name, "kind": item.kind, "allowed": d.allowed}
+        if item.kind == "dashboard" and config.get("dashboard", item.id.removeprefix("dashboard:")) is None:
+            row["missing"] = True  # a deleted dashboard keeps its settings but is no longer anything to open
+        if not d.allowed:
+            row["reason"] = _why_not(item, where == "away")
+        items.append(row)
+    states = get_states(request).entities()
+    controllable = sum(1 for e in states if can_control(db, who, e.entity_id, ip, ranges))
+    return {"who": label, "where": where, "items": items, "devices": {"controllable": controllable, "total": len(states)}}

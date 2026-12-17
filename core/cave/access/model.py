@@ -36,6 +36,7 @@ class Principal:
     role: Role | None
     group_ids: frozenset[str]
     active: bool
+    scope: str = "full"  # a token's limit (read, control or full); people and wall tablets are always full
 
     @property
     def is_admin(self) -> bool:

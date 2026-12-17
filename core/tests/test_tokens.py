@@ -96,3 +96,51 @@ def test_names_must_say_something_and_expiry_is_enforced(app, users, garage):
     assert bearer(app, token).get("/api/v1/states").status_code == 200
     app.state.db.execute("UPDATE api_tokens SET expires_at='2020-01-01T00:00:00+00:00'")
     assert bearer(app, token).get("/api/v1/states").status_code == 401
+
+
+def make_scoped(app, users, scope: str) -> str:
+    give_sam_tokens(app)
+    c = sign_in(lan_client(app), "sam", "pw-sam-1234")
+    r = c.post("/api/v1/tokens", json={"name": "scoped one", "scope": scope})
+    assert r.status_code == 201
+    return r.json()["token"]
+
+
+def test_read_token_looks_but_does_not_command(app, users, garage):
+    c = bearer(app, make_scoped(app, users, "read"))
+    assert c.get("/api/v1/me").status_code == 200
+    assert c.get("/api/v1/states").status_code == 200
+    r = c.post("/api/v1/entities/light.kids_room/commands/turn_on", json={})
+    assert r.status_code == 403
+    assert "isn't allowed" in r.json()["detail"]
+
+
+def test_control_token_commands_but_cannot_change_things(app, users, garage):
+    c = bearer(app, make_scoped(app, users, "control"))
+    assert c.post("/api/v1/entities/light.kids_room/commands/turn_on", json={}).status_code == 202
+    assert c.patch("/api/v1/entities/light.kids_room", json={"name": "x"}).status_code == 403
+
+
+def test_scoped_token_still_limited_by_its_owner(app, users, garage):
+    c = bearer(app, make_scoped(app, users, "control"))
+    assert c.post("/api/v1/entities/cover.garage_door/commands/open", json={}).status_code == 403
+
+
+def test_only_full_token_fetches_a_backup(app, users):
+    admin = sign_in(lan_client(app), "admin", "pw-admin-1234", users.admin_totp)
+    raw = admin.post("/api/v1/tokens", json={"name": "read only", "scope": "read"}).json()["token"]
+    assert bearer(app, raw).get("/api/v1/system/backup").status_code == 403
+
+
+def test_token_list_and_audit_show_scope(app, users):
+    make_scoped(app, users, "read")
+    [t] = sign_in(lan_client(app), "sam", "pw-sam-1234").get("/api/v1/tokens").json()
+    assert t["scope"] == "read"
+
+
+def test_unknown_scope_refused_and_default_is_full(app, users):
+    give_sam_tokens(app)
+    c = sign_in(lan_client(app), "sam", "pw-sam-1234")
+    assert c.post("/api/v1/tokens", json={"name": "scoped one", "scope": "root"}).status_code == 422
+    assert c.post("/api/v1/tokens", json={"name": "plain one"}).status_code == 201
+    assert {t["scope"] for t in c.get("/api/v1/tokens").json()} == {"full"}

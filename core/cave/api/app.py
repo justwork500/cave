@@ -37,8 +37,7 @@ from cave.integrations.base import Integration, Integrations
 from cave.integrations.fully.service import FullyKioskIntegration
 from cave.integrations.hue.service import HueIntegration
 from cave.integrations.kasa.service import KasaService
-from cave.integrations.mqtt import config as mqtt_config
-from cave.integrations.mqtt.client import MqttService
+from cave.integrations.mqtt import control as mqtt_control
 from cave.integrations.shelly.service import ShellyIntegration
 from cave.integrations.wled.service import WledIntegration
 from cave.scripts.service import RunnerClient, ScriptService
@@ -63,27 +62,10 @@ STARTER_HOME = """dashboard:
 """
 
 
-def _report_mqtt_exit(task: "asyncio.Task[None]") -> None:
-    if not task.cancelled() and task.exception() is not None:
-        log.error("MQTT stopped unexpectedly: %s", task.exception())
-
-
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Starts MQTT when config/mqtt.yaml exists. A broken MQTT config never stops CAVE starting."""
-    settings: Settings = app.state.settings
-    task = None
-    try:
-        cfg = mqtt_config.load(settings.config_dir / "mqtt.yaml")
-    except mqtt_config.ConfigError as e:
-        log.error("MQTT not started: %s", e)
-        app.state.mqtt_error = str(e)
-        cfg = None
-    if cfg is not None:
-        service = MqttService(cfg, app.state.db, app.state.states, env_secret("CAVE_MQTT_PASSWORD"))
-        app.state.mqtt = service
-        task = asyncio.create_task(service.run())
-        task.add_done_callback(_report_mqtt_exit)
+    await mqtt_control.start(app)
     effects = LiveEffects(app.state.states, app.state.db, app.state.bus,
                           lambda: app.state.mqtt.bridge if app.state.mqtt else None, scripts=app.state.script_service)
     manager = AutomationManager(app.state.config, app.state.db, app.state.states, app.state.bus, effects)
@@ -106,10 +88,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         with contextlib.suppress(asyncio.CancelledError):
             await kasa_task
         await manager.stop()
-        if task is not None:
-            task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await task
+        await mqtt_control.stop(app)
 
 
 def create_app(settings: Settings) -> FastAPI:
@@ -119,6 +98,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.state.started_at = datetime.now(UTC)
     app.state.mqtt = None
     app.state.mqtt_error = None
+    app.state.mqtt_task = None
     app.state.automations = None
     app.state.rearm = None
     app.state.db = Database.open(settings.db_path)

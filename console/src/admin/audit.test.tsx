@@ -38,3 +38,12 @@ describe("audit values", () => {
     expect(csv).toContain('"q"""');
   });
 });
+
+describe("sign-in export", () => {
+  it("writes one row per attempt with quoted cells", async () => {
+    const { signInsCsv } = await import("./Logs");
+    const csv = signInsCsv([{ username: 'a"b', at: "2026-12-17T10:00:00Z", result: "failed", ip: "10.0.0.2" }]);
+    expect(csv.split("\r\n")[0]).toBe("When,Username,Result,From");
+    expect(csv).toContain('"a""b"');
+  });
+});

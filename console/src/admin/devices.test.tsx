@@ -331,3 +331,43 @@ describe("links from the search palette", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });
+
+describe("add to dashboard", () => {
+  const YAML = `dashboard:
+  title: Kitchen
+  views:
+    - id: main
+      title: Main
+      sections:
+        - title: Lights
+          cards: []
+`;
+
+  it("puts the device on the chosen dashboard as a tile", async () => {
+    const calls = mockApi({
+      "GET /states": [KETTLE],
+      "GET /areas": [KITCHEN],
+      "GET /dashboards": [{ id: "kitchen", name: "Kitchen", allowed: true }],
+      "GET /dashboards/kitchen": { id: "kitchen", name: "Kitchen", yaml: YAML },
+      "PUT /dashboards/kitchen": { id: "kitchen", name: "Kitchen" },
+      "GET /entities/switch.kettle/details": { integration: "kasa", device_id: "AA" },
+    });
+    asAdmin();
+    await userEvent.click(await screen.findByRole("button", { name: "Edit Kettle" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Add to dashboard" }));
+    await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Dashboard" }), "kitchen");
+    expect(await screen.findByRole("option", { name: "Main · Lights" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Add tile" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    const put = calls.find((c) => c.method === "PUT")!;
+    expect((put.body as { yaml: string }).yaml).toContain("entity: switch.kettle");
+  });
+
+  it("is hidden without the Dashboards section", async () => {
+    mockApi({ "GET /states": [KETTLE], "GET /areas": [KITCHEN], "GET /entities/switch.kettle/details": {} });
+    asAdmin({ ...ADMIN, sections: ["section:devices"] });
+    await userEvent.click(await screen.findByRole("button", { name: "Edit Kettle" }));
+    await screen.findByRole("dialog");
+    expect(screen.queryByRole("button", { name: "Add to dashboard" })).not.toBeInTheDocument();
+  });
+});

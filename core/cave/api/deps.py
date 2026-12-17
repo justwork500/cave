@@ -46,14 +46,19 @@ def user_from_session(request: HTTPConnection) -> User | None:
     return user if user and is_active(user, now()) else None
 
 
-def _bearer(request: HTTPConnection) -> tuple[str, User] | None:
-    """(token_id, owner) for a live API token whose owner is active."""
+def _bearer(request: HTTPConnection) -> tuple[str, User, tokens.Scope] | None:
+    """(token_id, owner, scope) for a live API token whose owner is active."""
     scheme, _, raw = request.headers.get("authorization", "").partition(" ")
     if scheme.lower() != "bearer" or not raw:
         return None
     found = tokens.lookup(get_db(request), raw.strip())
     owner = get_user(get_db(request), found[1]) if found else None
-    return (found[0], owner) if found and owner and is_active(owner, now()) else None
+    return (found[0], owner, found[2]) if found and owner and is_active(owner, now()) else None
+
+
+def _enforce_scope(request: HTTPConnection, scope: tokens.Scope) -> None:
+    if request.scope["type"] == "http" and not tokens.allows(scope, request.scope["method"], request.url.path):
+        raise HTTPException(403, "This API token isn't allowed to do that.")
 
 
 def current_user(request: HTTPConnection) -> User:
@@ -61,6 +66,7 @@ def current_user(request: HTTPConnection) -> User:
         token = _bearer(request)
         if token is None:
             raise HTTPException(401, "That API token isn't valid.")
+        _enforce_scope(request, token[2])
         return token[1]
     user = user_from_session(request)
     if user is None:
@@ -102,7 +108,8 @@ def current_principal(request: HTTPConnection) -> Principal:
         token = _bearer(request)
         if token is None:
             raise HTTPException(401, "That API token isn't valid.")
-        return replace(principal_for_user(get_db(request), token[1], now()), kind="token", id=token[0])
+        _enforce_scope(request, token[2])
+        return replace(principal_for_user(get_db(request), token[1], now()), kind="token", id=token[0], scope=token[2])
     user = user_from_session(request)
     if user is not None:
         return principal_for_user(get_db(request), user, now())

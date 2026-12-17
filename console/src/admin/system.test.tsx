@@ -117,3 +117,35 @@ describe("config errors", () => {
     await expectAccessible(container);
   });
 });
+
+describe("MQTT settings", () => {
+  const SETTINGS = { configured: true, host: "mosquitto", port: 1883, username: "cave", tls: false,
+                     discovery_prefix: "homeassistant", password_source: "environment", manual_entities: 2 };
+
+  it("saves the broker and sends a password only when one is typed", async () => {
+    const calls = mockApi({
+      "GET /system/mqtt/settings": SETTINGS,
+      "PUT /system/mqtt/settings": { ...SETTINGS, host: "10.0.0.5", password_source: "console" },
+    });
+    const { MqttSettings } = await import("./MqttSettings");
+    renderWith(<MqttSettings />);
+    expect(await screen.findByText(/Your 2 hand-written MQTT devices are kept/)).toBeInTheDocument();
+    const host = screen.getByRole("textbox", { name: "Broker address" });
+    await userEvent.clear(host);
+    await userEvent.type(host, "10.0.0.5");
+    await userEvent.click(screen.getByRole("button", { name: "Save MQTT settings" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    const first = calls.find((c) => c.method === "PUT")!.body as Record<string, unknown>;
+    expect(first).toMatchObject({ host: "10.0.0.5", port: 1883, username: "cave", clear_password: false });
+    expect(first).not.toHaveProperty("password");
+    expect(await screen.findByText("Saved. CAVE is reconnecting.")).toBeInTheDocument();
+  });
+
+  it("shows the server's reason when the broker is refused", async () => {
+    mockApi({ "GET /system/mqtt/settings": SETTINGS, "PUT /system/mqtt/settings": [422, { detail: "mqtt.yaml: bad" }] });
+    const { MqttSettings } = await import("./MqttSettings");
+    renderWith(<MqttSettings />);
+    await userEvent.click(await screen.findByRole("button", { name: "Save MQTT settings" }));
+    expect(await screen.findByText("mqtt.yaml: bad")).toBeInTheDocument();
+  });
+});
