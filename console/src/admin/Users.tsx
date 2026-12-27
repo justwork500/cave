@@ -328,7 +328,8 @@ export function Users() {
   const roleName = (r: Role) => ROLES.find((x) => x.id === r)?.name ?? r;
 
   return (
-    <Page title="People" commands={<NewUser />}>
+    <Page title="People" commands={<NewUser />}
+          tip="Household members use dashboards and do not need an authenticator app; Admins do. Open a person to see what they can use, reset their password or sign them out everywhere.">
       <ErrorBar error={users.error ?? patch.error} />
       <DataTable<User>
         label="Users"

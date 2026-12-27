@@ -141,6 +141,7 @@ export function Automations() {
   return (
     <Page
       title="Automations"
+      tip="An automation is a start (a time, a device changing) and the steps that follow. Create one, then use its Test tab to run it with pretend values: nothing real switches."
       commands={
         <>
           <Button appearance="primary" icon={<AddRegular />} onClick={() => navigate("/admin/automations/new")}>

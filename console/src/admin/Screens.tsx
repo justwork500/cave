@@ -203,6 +203,7 @@ export function Screens() {
   return (
     <Page
       title="Wall tablets"
+      tip="A tablet signs in with its own key and opens one dashboard. Approve it here after checking its fingerprint matches the one shown on the tablet."
       commands={
         <Button appearance="primary" icon={<AddRegular />} onClick={() => setAdding(true)}>
           Add screen

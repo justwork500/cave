@@ -4,11 +4,14 @@ import {
 } from "@fluentui/react-components";
 import { type ReactNode, useState } from "react";
 import { message } from "../api/client";
+import { Hint } from "../app/shell/Hint";
 
 /** Title, one line about the data, and the actions, the same on every admin page. */
-export function Page({ title, lead, commands, children }: {
+export function Page({ title, lead, tip, commands, children }: {
   title: string;
   lead?: string;
+  /** A short note behind a "?" beside the title: what this page is for and how to start. */
+  tip?: ReactNode;
   commands?: ReactNode;
   children: ReactNode;
 }) {
@@ -16,7 +19,10 @@ export function Page({ title, lead, commands, children }: {
     <div className="admin-page">
       <div className="page-head">
         <div className="lead">
-          <h1>{title}</h1>
+          <div className="title-row">
+            <h1>{title}</h1>
+            {tip && <Hint label={`About ${title}`}>{tip}</Hint>}
+          </div>
           {lead && <p>{lead}</p>}
         </div>
         {commands && <div className="commands">{commands}</div>}
