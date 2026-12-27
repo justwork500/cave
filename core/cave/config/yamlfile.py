@@ -53,7 +53,7 @@ def _walk(node: yaml.Node, loc: Loc, lines: dict[Loc, int], file: str) -> Any:
 
 
 class _AliasRefusingComposer(yaml.SafeLoader):
-    def compose_node(self, parent: yaml.Node | None, index: Any) -> yaml.Node | None:
+    def compose_node(self, parent: yaml.Node | None, index: Any) -> yaml.Node:
         if self.check_event(yaml.AliasEvent):
             event = self.peek_event()  # type: ignore[no-untyped-call]
             raise yaml.MarkedYAMLError(None, None, "YAML anchors and aliases aren't supported", event.start_mark)
