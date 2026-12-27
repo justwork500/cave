@@ -1,10 +1,10 @@
 import {
-  Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Input,
+  Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Field, Input,
 } from "@fluentui/react-components";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../api/client";
-import { DataTable, ErrorBar, Page, RenameDialog } from "./Page";
+import { CreateButton, DataTable, ErrorBar, Page, RenameDialog } from "./Page";
 import type { User } from "./Users";
 
 export interface Group {
@@ -90,18 +90,12 @@ export function Groups() {
     <Page
       title="Groups"
       commands={
-        <form
-          className="row start"
-          onSubmit={(e) => {
-            e.preventDefault();
-            create.mutate();
-          }}
-        >
-          <Input aria-label="New group name" placeholder="New group" value={name} onChange={(_, d) => setName(d.value)} />
-          <Button appearance="primary" type="submit" disabled={!name.trim() || create.isPending}>
-            Create group
-          </Button>
-        </form>
+        <CreateButton label="New group" create="Create group" canCreate={Boolean(name.trim())} pending={create.isPending}
+                      onCreate={() => create.mutate()}>
+          <Field label="Name" hint="People in a group can be given access together.">
+            <Input aria-label="New group name" value={name} onChange={(_, d) => setName(d.value)} />
+          </Field>
+        </CreateButton>
       }
     >
       <ErrorBar error={groups.error ?? create.error ?? remove.error} />

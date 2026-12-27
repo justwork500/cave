@@ -1,3 +1,4 @@
+import { Hint } from "../app/shell/Hint";
 import {
   Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, DialogTrigger, DrawerBody,
   DrawerFooter, DrawerHeader, DrawerHeaderTitle, Field, Input, OverlayDrawer, Select, Spinner, Switch, Tab, TabList,
@@ -70,7 +71,7 @@ function NewUser() {
               <Field label="Password" hint={`At least ${MIN_PASSWORD} characters. They can change it later.`}>
                 <Input type="password" value={form.password} onChange={set("password")} autoComplete="new-password" />
               </Field>
-              <Field label="Role">
+              <Field label="Role" hint={<Hint>Roles set what someone can use to start with. Admins can use everything and need an authenticator app. Operators manage devices, automations, scripts and dashboards. Household members open the Home dashboard. Auditors read the audit and sign-in logs. Guests start with no access. You can change any of this later in Who can use what.</Hint>}>
                 <Select value={form.role} onChange={set("role")}>
                   {ROLES.map((r) => (
                     <option key={r.id} value={r.id}>

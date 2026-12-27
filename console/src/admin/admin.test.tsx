@@ -263,9 +263,9 @@ describe("page tips", () => {
   it("puts a ? beside the title that opens a note for that page", async () => {
     setNarrow(false);
     mockApi({ "GET /states": [], "GET /areas": [], "GET /items": [], "GET /notifications": [] });
-    renderWith(<Page title="Devices" tip="Add Kasa plugs by IP address.">x</Page>);
+    renderWith(<Page title="Devices" tip="Add device scans your network.">x</Page>);
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "About Devices" }));
-    expect(screen.getByRole("note")).toHaveTextContent("Add Kasa plugs by IP address.");
+    expect(screen.getByRole("note")).toHaveTextContent("Add device scans your network.");
   });
 });

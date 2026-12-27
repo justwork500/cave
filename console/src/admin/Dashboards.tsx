@@ -1,5 +1,5 @@
 import {
-  Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Input, Tab, TabList,
+  Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Field, Input, Tab, TabList,
 } from "@fluentui/react-components";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -14,7 +14,7 @@ import { load, save as savePref } from "../app/prefs";
 import { Builder } from "./builder/Builder";
 import { type Draft, hasComments, parseDraft, writeDraft } from "./builder/model";
 import { useLeaveGuard } from "./LeaveGuard";
-import { DataTable, DeleteButton, ErrorBar, Page, RenameDialog } from "./Page";
+import { CreateButton, DataTable, DeleteButton, ErrorBar, Page, RenameDialog } from "./Page";
 
 /** "Garage tablet" → "garage_tablet": the file name the server accepts. */
 export const slugOf = (name: string) =>
@@ -78,14 +78,12 @@ export function Dashboards() {
       title="Dashboards"
       lead="A dashboard is a page of controls for the people or wall tablets you give it to."
       commands={
-        <form className="row start" onSubmit={(e) => {
-          e.preventDefault();
-          create.mutate();
-        }}>
-          <Input aria-label="New dashboard name" placeholder="New dashboard" value={name}
-                 onChange={(_, d) => setName(d.value)} />
-          <Button appearance="primary" type="submit" disabled={!slug || create.isPending}>Create dashboard</Button>
-        </form>
+        <CreateButton label="New dashboard" create="Create dashboard" canCreate={Boolean(slug)} pending={create.isPending}
+                      onCreate={() => create.mutate()}>
+          <Field label="Name" hint="Shown in the list and in the menu.">
+            <Input aria-label="New dashboard name" value={name} onChange={(_, d) => setName(d.value)} />
+          </Field>
+        </CreateButton>
       }
     >
       <ErrorBar error={list.error ?? create.error} />

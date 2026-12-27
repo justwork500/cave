@@ -12,7 +12,7 @@ import { useLeaveGuard } from "./LeaveGuard";
 import { slugOf } from "./Dashboards";
 import { Outcome } from "./outcome";
 import { DownloadButton, UploadButton } from "./transfer";
-import { DataTable, DeleteButton, ErrorBar, Page, when } from "./Page";
+import { CreateButton, DataTable, DeleteButton, ErrorBar, Page, when } from "./Page";
 
 interface Param {
   type: "int" | "float" | "str" | "bool";
@@ -124,20 +124,22 @@ export function Scripts() {
     <Page
       title="Scripts"
       commands={canEdit && (
-        <form className="row start" onSubmit={(e) => {
-          e.preventDefault();
-          create.mutate();
-        }}>
-          <Input aria-label="New script name" placeholder="New script" value={name}
-                 onChange={(_, d) => setName(d.value)} />
-          <Select aria-label="New script language" value={language}
-                  onChange={(_, d) => setLanguage(d.value as Script["language"])}>
-            {(["py", "ps1", "sh"] as const).map((l) => <option key={l} value={l}>{LANGUAGE[l]}</option>)}
-          </Select>
-          <Button appearance="primary" type="submit" disabled={!slug || create.isPending}>Create script</Button>
+        <>
+          <CreateButton label="New script" create="Create script" canCreate={Boolean(slug)} pending={create.isPending}
+                        onCreate={() => create.mutate()}>
+            <Field label="Name">
+              <Input aria-label="New script name" value={name} onChange={(_, d) => setName(d.value)} />
+            </Field>
+            <Field label="Language" hint="PowerShell 7, Python 3 or Bash. Scripts run in a sandbox.">
+              <Select aria-label="New script language" value={language}
+                      onChange={(_, d) => setLanguage(d.value as Script["language"])}>
+                {(["py", "ps1", "sh"] as const).map((l) => <option key={l} value={l}>{LANGUAGE[l]}</option>)}
+              </Select>
+            </Field>
+          </CreateButton>
           <UploadButton label="Upload script" accept=".py,.ps1,.sh" disabled={upload.isPending}
                         onFile={(name, text) => upload.mutate({ name, text })} />
-        </form>
+        </>
       )}
     >
       <ErrorBar error={list.error ?? create.error ?? upload.error} />
