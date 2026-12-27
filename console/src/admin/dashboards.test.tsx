@@ -147,6 +147,7 @@ describe("dashboards", () => {
       "GET /dashboards/garage_tablet": { name: "Garage tablet", yaml: "dashboard:\n  title: Garage tablet\n" },
     });
     at("/admin/dashboards");
+    await userEvent.click(await screen.findByRole("button", { name: "New dashboard" }));
     await userEvent.type(await screen.findByRole("textbox", { name: "New dashboard name" }), "Garage tablet");
     await userEvent.click(screen.getByRole("button", { name: "Create dashboard" }));
     expect(await screen.findByRole("heading", { name: "Garage tablet" })).toBeInTheDocument();

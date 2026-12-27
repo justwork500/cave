@@ -1,3 +1,4 @@
+import { Hint } from "../app/shell/Hint";
 import {
   Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, DrawerBody, DrawerFooter,
   DrawerHeader, DrawerHeaderTitle, Field, OverlayDrawer, Radio, RadioGroup, Switch, Tab, TabList,
@@ -240,7 +241,7 @@ export function Access() {
             <DrawerHeaderTitle>{editingItem.name}</DrawerHeaderTitle>
           </DrawerHeader>
           <DrawerBody className="stack">
-            <Field label="Who can use it">
+            <Field label="Who can use it" hint={<Hint>Everyone means anyone who signs in. Choose the people, groups and tablets to limit it to them. Hide turns it off for all. Network choices below only narrow this: being on the home network never lets someone in by itself.</Hint>}>
               <RadioGroup value={editingItem.visibility}
                           onChange={(_, d) => change(editingItem, "visibility", d.value)}>
                 <Radio value="show" label="Everyone" />

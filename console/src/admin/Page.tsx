@@ -2,6 +2,7 @@ import {
   Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, DialogTrigger, Field, Input,
   MessageBar, MessageBarActions, MessageBarBody,
 } from "@fluentui/react-components";
+import { AddRegular } from "@fluentui/react-icons";
 import { type ReactNode, useState } from "react";
 import { message } from "../api/client";
 import { Hint } from "../app/shell/Hint";
@@ -38,6 +39,54 @@ export function ErrorBar({ error }: { error: unknown }) {
     <MessageBar intent="error" role="alert">
       <MessageBarBody>{message(error)}</MessageBarBody>
     </MessageBar>
+  );
+}
+
+/**
+ * The one way to make a new thing from a list page: a primary button at the top right that asks for what
+ * it needs in a small dialog. `canCreate` holds the Create button until the fields are filled in. A failure
+ * shows on the page, and the fields keep what was typed.
+ */
+export function CreateButton({ label, title, create, canCreate, pending, onCreate, children }: {
+  /** The button, such as "New dashboard". */
+  label: string;
+  title?: string;
+  /** The dialog's confirm button; defaults to "Create". */
+  create?: string;
+  canCreate: boolean;
+  pending: boolean;
+  onCreate: () => void;
+  /** The fields the dialog asks for. */
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Dialog open={open} onOpenChange={(_, d) => setOpen(d.open)}>
+      <DialogTrigger disableButtonEnhancement>
+        <Button appearance="primary" icon={<AddRegular />}>{label}</Button>
+      </DialogTrigger>
+      <DialogSurface>
+        <form onSubmit={(e) => {
+          e.preventDefault();
+          if (!canCreate || pending) return;
+          setOpen(false); // closes first so the page behind is usable when it opens the new item
+          onCreate();
+        }}>
+          <DialogBody>
+            <DialogTitle>{title ?? label}</DialogTitle>
+            <DialogContent>
+              <div className="stack">
+                {children}
+              </div>
+            </DialogContent>
+            <DialogActions>
+              <Button type="button" onClick={() => setOpen(false)}>Cancel</Button>
+              <Button appearance="primary" type="submit" disabled={!canCreate || pending}>{create ?? "Create"}</Button>
+            </DialogActions>
+          </DialogBody>
+        </form>
+      </DialogSurface>
+    </Dialog>
   );
 }
 

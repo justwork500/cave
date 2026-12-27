@@ -37,8 +37,9 @@ function setup(me: object = ADMIN) {
 
 const open = async () => {
   await userEvent.keyboard("{Control>}k{/Control}");
-  // the first open in a file loads Fluent's dialog code; CI under load took over the 1 s default
-  return screen.findByRole("combobox", { name: "Search CAVE" }, { timeout: 5000 });
+  // hidden: true skips the per-element style checks of a role query, which on a loaded CI runner took longer
+  // than the wait on the first open in this file (the dialog was already on the page, only the query timed out)
+  return screen.findByRole("combobox", { name: "Search CAVE", hidden: true }, { timeout: 5000 });
 };
 /** The dialog fades out first; opening again before it is gone finds the old one. */
 const closed = () => waitFor(() => expect(screen.queryByRole("combobox", { name: "Search CAVE", hidden: true })).toBeNull());

@@ -1,3 +1,4 @@
+import { Hint } from "../app/shell/Hint";
 import {
   Button, DrawerBody, DrawerFooter, DrawerHeader, DrawerHeaderTitle, Field, Input, MessageBar, MessageBarActions,
   MessageBarBody, OverlayDrawer, Select, Spinner, Switch, Tab, TabList,
@@ -242,7 +243,7 @@ function DeviceDrawer({ entity, areas, onClose, canSeeAccess, canAddToDashboard 
             <Field label="Name">
               <Input value={name} onChange={(_, d) => setName(d.value)} />
             </Field>
-            <Field label="Room">
+            <Field label="Room" hint={<Hint>Rooms group devices on dashboards and in the house at a glance. A device can be in one room.</Hint>}>
               <Select value={area} onChange={(_, d) => setArea(d.value)}>
                 <option value="">No room</option>
                 {areas.map((a) => (
@@ -424,7 +425,7 @@ export function Devices() {
   return (
     <Page
       title="Devices"
-      tip="Add Kasa plugs by their IP address. Zigbee2MQTT, Tasmota, Shelly and ESPHome devices appear on their own. Not responding means CAVE has not heard from the device recently: check its power and Wi-Fi. Click a device to open its details."
+      tip="Add device scans your network for Kasa plugs and switches. Zigbee2MQTT, Tasmota, Shelly and ESPHome devices appear on their own. Not responding means CAVE has not heard from the device recently: check its power and Wi-Fi. Click a device to open its details."
       commands={<Button appearance="primary" onClick={() => setAdding(true)}>Add device</Button>}
     >
       <ErrorBar error={states.error ?? areas.error ?? undo.error} />

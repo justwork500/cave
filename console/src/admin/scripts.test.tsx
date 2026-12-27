@@ -31,10 +31,12 @@ describe("creating a script", () => {
       "GET /scripts/nas_backup_check.sh/runs": [],
     });
     at("/admin/scripts");
+    await userEvent.click(await screen.findByRole("button", { name: "New script" }));
     await userEvent.type(await screen.findByRole("textbox", { name: "New script name" }), "NAS backup check");
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "New script language" }), "sh");
     await userEvent.click(screen.getByRole("button", { name: "Create script" }));
-    expect(await screen.findByRole("heading", { name: "NAS backup check" })).toBeInTheDocument();
+    // the dialog's closing animation never finishes in jsdom, so it still hides the page from role queries
+    expect(await screen.findByRole("heading", { name: "NAS backup check", hidden: true })).toBeInTheDocument();
     const put = calls.find((c) => c.method === "PUT")!;
     expect(put.query).toBe("?create=true");  // never replaces a script that has the name already
     expect((put.body as { text: string }).text).toContain('name: "NAS backup check"');
@@ -44,6 +46,7 @@ describe("creating a script", () => {
   it("can't create with an empty name", async () => {
     mockApi({ "GET /scripts": [] });
     at("/admin/scripts");
+    await userEvent.click(await screen.findByRole("button", { name: "New script" }));
     expect(await screen.findByRole("button", { name: "Create script" })).toBeDisabled();
   });
 
@@ -74,12 +77,12 @@ describe("an Operator who may run scripts but not edit them", () => {
   const ME = { kind: "user", id: "o", username: "op", display_name: "Op", role: "operator", has_totp: true,
                sections: ["section:scripts"], features: [] };
 
-  it("has no Create script form", async () => {
+  it("has no New script button", async () => {
     mockApi({ "GET /me": ME, "GET /scripts": [] });
     at("/admin/scripts");
     await screen.findByRole("heading", { name: "Scripts" });
     // the form shows until /me says otherwise
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Create script" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("button", { name: "New script" })).not.toBeInTheDocument());
   });
 
   it("sees no Save button and is told so on a script", async () => {
