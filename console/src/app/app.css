@@ -260,6 +260,8 @@ button.tile:active { transform: scale(0.985); }
 .crumbs a { color: var(--muted); }
 .page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .page-head .lead { display: grid; gap: 4px; }
+.title-row { display: flex; flex-wrap: wrap; align-items: center; }
+.title-row .hint-box { flex-basis: 100%; max-width: 60ch; }
 .page-head .lead p { color: var(--muted); }
 .commands { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .panel { background: var(--surface); border-radius: var(--radius-panel); padding: var(--pad); display: grid; gap: 14px; align-content: start; }

@@ -135,7 +135,8 @@ export function Access() {
   });
 
   return (
-    <Page title="Who can use what" lead="Anything on a dashboard can be used by everyone who can open that dashboard.">
+    <Page title="Who can use what" lead="Anything on a dashboard can be used by everyone who can open that dashboard."
+          tip="Choose an item, then choose who can open it. Every change is recorded in the Audit log.">
 
       <ErrorBar error={items.error ?? patch.error ?? assign.error ?? forget.error} />
       {undo && patch.isSuccess && (

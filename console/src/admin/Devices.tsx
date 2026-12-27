@@ -424,6 +424,7 @@ export function Devices() {
   return (
     <Page
       title="Devices"
+      tip="Add Kasa plugs by their IP address. Zigbee2MQTT, Tasmota, Shelly and ESPHome devices appear on their own. Not responding means CAVE has not heard from the device recently: check its power and Wi-Fi. Click a device to open its details."
       commands={<Button appearance="primary" onClick={() => setAdding(true)}>Add device</Button>}
     >
       <ErrorBar error={states.error ?? areas.error ?? undo.error} />
