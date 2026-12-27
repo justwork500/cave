@@ -14,7 +14,14 @@ export interface Area {
 }
 
 export const AREAS: Area[] = [
-  { id: "overview", title: "Overview", items: [{ path: "/admin", title: "Overview", section: null }] },
+  {
+    id: "overview",
+    title: "Overview",
+    items: [
+      { path: "/admin", title: "Overview", section: null },
+      { path: "/inbox", title: "Inbox", section: null },
+    ],
+  },
   {
     id: "devices",
     title: "Devices",

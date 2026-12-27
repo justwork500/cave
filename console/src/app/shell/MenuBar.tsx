@@ -2,17 +2,23 @@ import {
   Button, DrawerBody, DrawerHeader, DrawerHeaderTitle, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger,
   OverlayDrawer,
 } from "@fluentui/react-components";
-import { DismissRegular, LockClosedRegular, NavigationRegular, PersonRegular } from "@fluentui/react-icons";
+import {
+  DismissRegular, LockClosedRegular, MailInboxRegular, MoreHorizontalRegular, NavigationRegular, PersonRegular,
+  QuestionCircleRegular,
+} from "@fluentui/react-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { api } from "../../api/client";
 import type { Item, Me } from "../../api/types";
-import { useFolded, useLive } from "../live";
+import { useFolded, useLive, useNarrow } from "../live";
 import { save as savePref, useTheme } from "../prefs";
-import { type Area, areaOf, areasFor, dashboardPath } from "../nav";
-import { Bell } from "./Bell";
+import { type Area, areasFor, dashboardPath } from "../nav";
+import { Bell, useUnread } from "./Bell";
 import { CommandPalette } from "./CommandPalette";
+import { HelpCenter } from "./HelpCenter";
+import { iconFor } from "./icons";
+import { Sidebar } from "./Sidebar";
 
 export { dashboardPath } from "../nav";
 
@@ -76,31 +82,39 @@ function UserMenu({ me }: { me: Me }) {
   );
 }
 
-/** The links in the middle of the bar: the six areas in the admin center, the dashboards in the Home app. */
-function BarLinks({ areas, current, admin }: { areas: Area[]; current: Area | undefined; admin: boolean }) {
-  if (admin) {
-    return (
-      <nav aria-label="Areas" className="bar-nav">
-        {areas.map((a) => (
-          <Link key={a.id} to={a.items[0]?.path ?? "/admin"} aria-current={a === current ? "page" : undefined}
-                className={a === current ? "active" : undefined}>
-            {a.title}
-          </Link>
-        ))}
-      </nav>
-    );
-  }
-  return <nav aria-label="Dashboards" className="bar-nav"><DashboardLinks /></nav>;
+/** The four places an admin goes most, in a bar along the bottom of a phone; everything else is under More. */
+const TABS = ["/admin", "/admin/devices", "/admin/automations", "/inbox"];
+const TAB_LABEL: Record<string, string> = { "/admin/devices": "Devices", "/admin/automations": "Automate" };
+
+function TabBar({ areas, onMore, unread }: { areas: Area[]; onMore: () => void; unread: number }) {
+  const items = areas.flatMap((a) => a.items).filter((i) => TABS.includes(i.path));
+  return (
+    <nav aria-label="Quick links" className="tabbar">
+      {items.map((i) => (
+        <NavLink key={i.path} to={i.path} end={i.path === "/admin"}>
+          <span className="side-icon" aria-hidden="true">{i.path === "/inbox" ? <MailInboxRegular /> : iconFor(i.path)}</span>
+          <span>{TAB_LABEL[i.path] ?? i.title}</span>
+          {i.path === "/inbox" && unread > 0 && <span className="side-count" aria-label={`${unread} unread`}>{unread}</span>}
+        </NavLink>
+      ))}
+      <button type="button" onClick={onMore}>
+        <span className="side-icon" aria-hidden="true"><MoreHorizontalRegular /></span>
+        <span>More</span>
+      </button>
+    </nav>
+  );
 }
 
-/** The top bar. In the admin center: areas, Home switch. In the Home app: dashboards, and Manage if you have a console section. */
+/** The top bar of the Home app: the household's dashboards in the middle, Manage for people with a console section. */
 export function MenuBar({ me }: { me: Me }) {
-  const narrow = useFolded();
+  const phone = useNarrow();
+  const rail = useFolded();
   const [open, setOpen] = useState(false);
+  const [help, setHelp] = useState(false);
   const { pathname } = useLocation();
+  const unread = useUnread();
   const areas = areasFor(me.sections);
-  const admin = areas.length > 0 && (pathname === "/admin" || pathname.startsWith("/admin/"));
-  const current = areaOf(areas, pathname);
+  const admin = areas.length > 0 && (pathname === "/admin" || pathname.startsWith("/admin/") || pathname === "/inbox");
   const home = (
     <Link to="/" className="brand" aria-label="CAVE home">
       <Mark />
@@ -110,58 +124,74 @@ export function MenuBar({ me }: { me: Me }) {
   const mode = areas.length > 0 && (
     <Link className="mode-link" to={admin ? "/" : "/admin"}>{admin ? "Home" : "Manage"}</Link>
   );
+  const helpButton = (
+    <Button appearance="subtle" icon={<QuestionCircleRegular />} aria-label="Help Center" onClick={() => setHelp(true)} />
+  );
 
-  if (narrow) {
+  if (phone) {
     return (
-      <header className="topbar">
-        {home}
-        <CommandPalette me={me} compact />
-        <Bell />
-        <Button appearance="subtle" icon={<NavigationRegular />} aria-label="Menu" onClick={() => setOpen(true)} />
-        <OverlayDrawer position="start" open={open} onOpenChange={(_, d) => setOpen(d.open)}>
-          <DrawerHeader>
-            <DrawerHeaderTitle action={<Button appearance="subtle" icon={<DismissRegular />} aria-label="Close menu"
-                                               onClick={() => setOpen(false)} />}>
-              Menu
-            </DrawerHeaderTitle>
-          </DrawerHeader>
-          <DrawerBody>
-            <nav aria-label="Main" className="nav">
+      <>
+        <header className="topbar">
+          {home}
+          <CommandPalette me={me} compact />
+          {helpButton}
+          <Bell />
+          <Button appearance="subtle" icon={<NavigationRegular />} aria-label="Menu" onClick={() => setOpen(true)} />
+          <OverlayDrawer position="start" open={open} onOpenChange={(_, d) => setOpen(d.open)}>
+            <DrawerHeader>
+              <DrawerHeaderTitle action={<Button appearance="subtle" icon={<DismissRegular />} aria-label="Close menu"
+                                                 onClick={() => setOpen(false)} />}>
+                Menu
+              </DrawerHeaderTitle>
+            </DrawerHeader>
+            <DrawerBody>
               {admin ? (
-                areas.map((a) => (
-                  <div key={a.id} className="nav-group">
-                    <p className="nav-label">{a.title}</p>
-                    <ul>
-                      {a.items.map((i) => (
-                        <li key={i.path}>
-                          <NavLink to={i.path} end={i.path === "/admin"} onClick={() => setOpen(false)}>{i.title}</NavLink>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ))
+                <Sidebar areas={areas} rail={false} unread={unread} onGo={() => setOpen(false)} />
               ) : (
-                <div className="nav-group"><p className="nav-label">Dashboards</p><div className="nav-list"><DashboardLinks onGo={() => setOpen(false)} /></div></div>
+                <nav aria-label="Main" className="nav">
+                  <div className="nav-group"><p className="nav-label">Dashboards</p><div className="nav-list"><DashboardLinks onGo={() => setOpen(false)} /></div></div>
+                </nav>
               )}
               {mode && <div className="nav-group" onClick={() => setOpen(false)}>{mode}</div>}
-            </nav>
-            {me.kind !== "screen" && <div className="sidebar-foot"><UserMenu me={me} /></div>}
-          </DrawerBody>
-        </OverlayDrawer>
-      </header>
+              {me.kind !== "screen" && <div className="sidebar-foot"><UserMenu me={me} /></div>}
+            </DrawerBody>
+          </OverlayDrawer>
+        </header>
+        {admin && <TabBar areas={areas} unread={unread} onMore={() => setOpen(true)} />}
+        <HelpCenter open={help} onClose={() => setHelp(false)} />
+      </>
     );
   }
 
+  const end = (
+    <div className="bar-end">
+      <CommandPalette me={me} />
+      {mode}
+      {helpButton}
+      <Bell />
+      {me.kind !== "screen" && <UserMenu me={me} />}
+    </div>
+  );
+  if (admin) {
+    return (
+      <>
+        <aside className={rail ? "sidebar rail" : "sidebar"}>
+          {home}
+          <Sidebar areas={areas} rail={rail} unread={unread} />
+        </aside>
+        <header className="topbar wide admin-top">{end}</header>
+        <HelpCenter open={help} onClose={() => setHelp(false)} />
+      </>
+    );
+  }
   return (
-    <header className="topbar wide">
-      {home}
-      <BarLinks areas={areas} current={current} admin={admin} />
-      <div className="bar-end">
-        <CommandPalette me={me} />
-        {mode}
-        <Bell />
-        {me.kind !== "screen" && <UserMenu me={me} />}
-      </div>
-    </header>
+    <>
+      <header className="topbar wide">
+        {home}
+        <nav aria-label="Dashboards" className="bar-nav"><DashboardLinks /></nav>
+        {end}
+      </header>
+      <HelpCenter open={help} onClose={() => setHelp(false)} />
+    </>
   );
 }

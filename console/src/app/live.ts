@@ -20,5 +20,5 @@ function useMedia(query: string): boolean {
 
 /** True on a phone-width screen: dashboard cards go to one column. */
 export const useNarrow = () => useMedia(NARROW);
-/** True up to tablet width: the sidebar folds into a top bar with a menu sheet. */
+/** True up to tablet width: the admin sidebar folds to icons; on a phone it becomes a tab bar. */
 export const useFolded = () => useMedia(FOLDED);

@@ -1,3 +1,4 @@
+import { Hint } from "../app/shell/Hint";
 import { Button, Field, Input, Select } from "@fluentui/react-components";
 import { AddRegular, DismissRegular } from "@fluentui/react-icons";
 import { useQuery } from "@tanstack/react-query";
@@ -268,15 +269,17 @@ export function SentenceBuilder({ sentence, onChange, deriveId = false }: {
   const actions = a.actions;
   return (
     <div className="sentence">
-      <Field label="Name" hint={deriveId ? "Shown in the list. The file is named after it." : undefined}>
+      <Field label="Name" hint={<>{deriveId ? "Shown in the list. The file is named after it." : "Shown in the list."}<Hint>Use plain words, like "Lamps off at night". The file name is made from it.</Hint></>}>
         <Input value={a.name} placeholder="Lamps off at night"
                onChange={(_, d) => update(deriveId ? { name: d.value, id: d.value.trim() ? slug(d.value) : "" } : { name: d.value })} />
       </Field>
-      <p>
+      <p className="sentence-when">
+        <Hint label="About the start">The start decides when it runs: a time, sunrise or sunset, a device changing, or a value crossing a limit. You can add one condition, such as only after a time.</Hint>{" "}
         <TriggerPart t={a.triggers[0]} devices={choices.devices} set={(t) => update({ triggers: [t] })} />
         <ConditionPart c={a.conditions?.[0]} devices={choices.devices}
                        set={(c) => update({ conditions: c ? [c] : undefined })} />
       </p>
+      <p className="muted sentence-steps-label">Then, in order<Hint label="About the steps">Steps run top to bottom. If one fails the rest stop and the run log shows which. A script step runs PowerShell, Python or Bash in the sandbox.</Hint></p>
       <ol className="sentence-actions">
         {actions.map((x, i) => (
           <ActionPart key={i} a={x} i={i} choices={choices} only={actions.length === 1}

@@ -68,7 +68,7 @@ describe("command palette", () => {
     setup();
     await open();
     const list = screen.getByRole("listbox");
-    expect(within(list).getByRole("option", { name: /Overview/ })).toBeInTheDocument();
+    expect(within(list).getByRole("option", { name: /Inbox/ })).toBeInTheDocument();
     expect(within(list).getByRole("option", { name: /Add device/ })).toBeInTheDocument();
     expect(within(list).getByRole("option", { name: /New automation/ })).toBeInTheDocument();
     expect(within(list).getByRole("option", { name: /Open Test Center/ })).toBeInTheDocument();

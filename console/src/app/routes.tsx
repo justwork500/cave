@@ -6,6 +6,7 @@ import { ADMIN_PAGES, AdminLayout, Guard } from "../admin/AdminLayout";
 import { ApiError, api } from "../api/client";
 import type { Me } from "../api/types";
 import { LiveFeed } from "../api/ws";
+import { Inbox } from "../admin/Inbox";
 import { Dashboard } from "../pages/Dashboard";
 import { Login } from "../pages/Login";
 import { NoAccess } from "../pages/NoAccess";
@@ -68,6 +69,7 @@ export function AppRoutes() {
         <Route index element={<Dashboard />} />
         <Route path="/d/:slug" element={<Dashboard />} />
         <Route path="/profile" element={<Profile />} />
+        <Route path="/inbox" element={<Inbox />} />
         <Route path="/admin" element={<AdminLayout />}>
           {ADMIN_PAGES.map((p) => (
             <Route
