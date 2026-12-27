@@ -37,7 +37,8 @@ function setup(me: object = ADMIN) {
 
 const open = async () => {
   await userEvent.keyboard("{Control>}k{/Control}");
-  return screen.findByRole("combobox", { name: "Search CAVE" });
+  // the first open in a file loads Fluent's dialog code; CI under load took over the 1 s default
+  return screen.findByRole("combobox", { name: "Search CAVE" }, { timeout: 5000 });
 };
 /** The dialog fades out first; opening again before it is gone finds the old one. */
 const closed = () => waitFor(() => expect(screen.queryByRole("combobox", { name: "Search CAVE", hidden: true })).toBeNull());
@@ -67,7 +68,7 @@ describe("command palette", () => {
     setup();
     await open();
     const list = screen.getByRole("listbox");
-    expect(within(list).getByRole("option", { name: /Overview/ })).toBeInTheDocument();
+    expect(within(list).getByRole("option", { name: /Inbox/ })).toBeInTheDocument();
     expect(within(list).getByRole("option", { name: /Add device/ })).toBeInTheDocument();
     expect(within(list).getByRole("option", { name: /New automation/ })).toBeInTheDocument();
     expect(within(list).getByRole("option", { name: /Open Test Center/ })).toBeInTheDocument();

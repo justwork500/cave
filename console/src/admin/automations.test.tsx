@@ -5,7 +5,7 @@ import { Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { expectAccessible } from "../test/axe";
 import { mockApi, renderWith } from "../test/render";
-import { AutomationEditor } from "./Automations";
+import { AutomationEditor, Automations } from "./Automations";
 import { SentenceBuilder } from "./SentenceBuilder";
 import { fromYaml } from "./sentence";
 import { TestCenter } from "./TestCenter";
@@ -178,7 +178,7 @@ describe("new automations", () => {
     renderWith(
       <Routes>
         <Route path="/admin/automations/new" element={<AutomationEditor />} />
-        <Route path="/admin/automations" element={<p>List</p>} />
+        <Route path="/admin/automations" element={<Automations />} />
       </Routes>,
       "/admin/automations/new",
     );
@@ -187,7 +187,9 @@ describe("new automations", () => {
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Washer power sensor" }), "sensor.ups_runtime");
     await userEvent.type(screen.getByRole("textbox", { name: "Finished below (watts)" }), "5");
     await userEvent.click(screen.getByRole("button", { name: "Create" }));
-    expect(await screen.findByText("List")).toBeInTheDocument();
+    // the person lands on the list with a visible confirmation
+    expect(await screen.findByText(/is saved and on\./)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Run in Test Center" })).toBeInTheDocument();
     expect(calls.find((c) => c.method === "PUT")?.query).toBe("?create=true");
   });
 });

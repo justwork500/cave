@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ThemeContext } from "./prefs";
 import { ADMIN, SAM, mockApi, renderWith, setNarrow } from "../test/render";
@@ -29,14 +29,16 @@ describe("routes", () => {
     expect(await screen.findByRole("heading", { name: "Set up CAVE" })).toBeInTheDocument();
   });
 
-  it("shows the pages of the current area down the left", async () => {
+  it("lists every area's pages in the sidebar", async () => {
     setNarrow(false);
     mockApi({ "GET /me": ADMIN, "GET /items": [], "GET /notifications": [], "GET /users": [], "GET /groups": [],
               "GET /screens": [], "GET /tokens": [] });
     renderWith(<AppRoutes />, "/admin/users");
-    const sub = await screen.findByRole("navigation", { name: "Access" });
-    expect(Array.from(sub.querySelectorAll("a")).map((a) => a.textContent)).toEqual(
-      ["People", "Groups", "Wall tablets", "Who can use what", "API tokens"]);
+    const side = await screen.findByRole("navigation", { name: "Main" });
+    expect(within(side).getByRole("link", { name: "People" })).toHaveAttribute("aria-current", "page");
+    for (const name of ["Groups", "Wall tablets", "Who can use what", "API tokens", "All devices", "Inbox"]) {
+      expect(within(side).getByRole("link", { name })).toBeInTheDocument();
+    }
   });
 
   it("keeps the Home app free of admin navigation", async () => {

@@ -2,10 +2,17 @@ import { Button, Popover, PopoverSurface, PopoverTrigger, CounterBadge } from "@
 import { AlertRegular } from "@fluentui/react-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { Link } from "react-router";
 import { api } from "../../api/client";
 import type { Notification } from "../../api/types";
 import type { NotificationEvent } from "../../api/ws";
 import { useLive } from "../live";
+
+/** How many notifications this person hasn't read, for the Inbox badge. */
+export function useUnread(): number {
+  const list = useQuery({ queryKey: ["notifications"], queryFn: () => api.get<Notification[]>("/notifications") });
+  return (list.data ?? []).filter((n) => !n.read_at).length;
+}
 
 /** The notification bell: unread count, live updates over the websocket, and mark-as-read. */
 export function Bell() {
@@ -60,6 +67,7 @@ export function Bell() {
             </li>
           ))}
         </ul>
+        <p className="notes-foot"><Link to="/inbox">Open inbox</Link></p>
       </PopoverSurface>
     </Popover>
   );

@@ -1,3 +1,4 @@
+import { Hint } from "../app/shell/Hint";
 import { Button } from "@fluentui/react-components";
 import { CheckmarkRegular } from "@fluentui/react-icons";
 import { useQuery } from "@tanstack/react-query";
@@ -94,7 +95,7 @@ export function Home() {
             <b>{mqtt.charAt(0).toUpperCase() + mqtt.slice(1).replaceAll("_", " ")}</b>
           </div>
         )}
-        <div className={s.unavailable ? "bad" : undefined}><span>Devices responding</span><b>{responding}</b></div>
+        <div className={s.unavailable ? "bad" : undefined}><span>Devices responding<Hint>Devices that answered CAVE recently. The Devices page can filter to the ones that did not.</Hint></span><b>{responding}</b></div>
         <div className={s.failures_24h ? "bad" : undefined}><span>Failed runs today</span><b>{s.failures_24h ?? 0}</b></div>
       </section>
       <div className="counts">
@@ -110,7 +111,7 @@ export function Home() {
       <div className="overview">
         <div className="stack">
         <section className="panel" aria-labelledby="attention">
-          <header><h2 id="attention">Needs you</h2><span className="count">{attention.length || "Nothing"}</span></header>
+          <header><h2 id="attention">Needs you<Hint>Only things an admin can fix. Each has the button that fixes it, and it leaves this list once it is resolved.</Hint></h2><span className="count">{attention.length || "Nothing"}</span></header>
           {attention.length ? (
             <ul className="attention">
               {attention.map((a) => (
@@ -142,7 +143,7 @@ export function Home() {
         </div>
         <section className="panel" aria-labelledby="setup">
           <header>
-            <h2 id="setup">{finished ? "Setup complete" : "Set up your home"}</h2>
+            <h2 id="setup">{finished ? "Setup complete" : "Set up your home"}<Hint>Each step links to the page that does it. Steps tick off by themselves when CAVE sees the result.</Hint></h2>
             <span className="count num">{done} of {steps.length} done</span>
           </header>
           {finished && (

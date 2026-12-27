@@ -24,8 +24,8 @@ describe("admin layout", () => {
                        sections: ["section:devices", "section:automations"] };
     mockApi({ "GET /me": operator, "GET /items": [], "GET /notifications": [], "GET /summary": { unavailable: 2 } });
     const { container } = renderWith(<AppRoutes />, "/admin");
-    const nav = await screen.findByRole("navigation", { name: "Areas" });
-    expect(within(nav).getByRole("link", { name: "Devices" })).toBeInTheDocument();
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    expect(within(nav).getByRole("link", { name: "All devices" })).toBeInTheDocument();
     expect(within(nav).getByRole("link", { name: "Automations" })).toBeInTheDocument();
     expect(within(nav).queryByRole("link", { name: "Access" })).not.toBeInTheDocument();
     expect(within(nav).queryByRole("link", { name: "System" })).not.toBeInTheDocument();

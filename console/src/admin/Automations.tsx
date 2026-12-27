@@ -1,6 +1,6 @@
 import {
   Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Field, Input, Select, Tab,
-  TabList,
+  MessageBar, MessageBarActions, MessageBarBody, MessageBarTitle, TabList,
 } from "@fluentui/react-components";
 import { AddRegular, PlayRegular } from "@fluentui/react-icons";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -122,6 +122,8 @@ export function yamlKind(text: string): { kinds: Kinds; id: string } | null {
 
 export function Automations() {
   const navigate = useNavigate();
+  const created = useLocation().state?.created as { kinds: Kinds; id: string; name: string } | undefined;
+  const [dismissed, setDismissed] = useState(false);
   const client = useQueryClient();
   const imp = useMutation({
     // create=true: an import never replaces an automation or routine with the same id
@@ -151,6 +153,20 @@ export function Automations() {
       }
     >
       <ErrorBar error={imp.error} />
+      {created && !dismissed && (
+        <MessageBar intent="success" role="status">
+          <MessageBarBody>
+            <MessageBarTitle>{created.name} is saved and on.</MessageBarTitle>
+            Want to check it first? The Test Center runs it with pretend values.
+          </MessageBarBody>
+          <MessageBarActions
+            containerAction={<Button appearance="transparent" aria-label="Dismiss" onClick={() => setDismissed(true)}>Dismiss</Button>}
+          >
+            <Button onClick={() => navigate("/admin/test-center")}>Run in Test Center</Button>
+            <Button onClick={() => navigate(`/admin/automations/${created.kinds}/${created.id}`)}>Open it</Button>
+          </MessageBarActions>
+        </MessageBar>
+      )}
       <AutomationList />
     </Page>
   );
@@ -174,21 +190,24 @@ function Diff({ before, after }: { before: string; after: string }) {
   );
 }
 
-function RecipePicker({ onDone }: { onDone: () => void }) {
+function RecipePicker({ onDone }: { onDone: (made: { kinds: Kinds; id: string; name: string }) => void }) {
   const client = useQueryClient();
   const choices = useChoices();
   const [recipe, setRecipe] = useState<Recipe | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const create = useMutation({
     mutationFn: async (r: Recipe) => {
+      let last = { kinds: "automations" as Kinds, id: "", name: r.title };
       for (const doc of r.build(values)) {
+        last = { kinds: "automations", id: doc.automation.id, name: doc.automation.name || r.title };
         // create=true: the server refuses rather than replacing an automation with the same id
         await api.put(`/automations/${encodeURIComponent(doc.automation.id)}?create=true`, { yaml: toYaml(doc) });
       }
+      return last;
     },
-    onSuccess: () => {
+    onSuccess: (made) => {
       void client.invalidateQueries({ queryKey: ["automations"] });
-      onDone();
+      onDone(made);
     },
   });
   if (!recipe) {
@@ -288,7 +307,8 @@ export function AutomationEditor() {
       void client.invalidateQueries({ queryKey: ["doc", kinds, id] });
       if (isNew) {
         guard.allow();
-        navigate(`/admin/automations/${kinds}/${id}`, { replace: true, state: { saved: true } });
+        // go back to the list so the new item is visible, with a confirmation there
+        navigate("/admin/automations", { state: { created: { kinds, id, name: sentence?.automation.name.trim() || id } } });
       }
       else setEdited(undefined);
     },
@@ -327,7 +347,11 @@ export function AutomationEditor() {
     >
       {guard.dialog}
       <ErrorBar error={doc.error ?? save.error ?? remove.error} />
-      {(save.isSuccess || saved) && !changed && <p role="status" className="saved">Saved.</p>}
+      {(save.isSuccess || saved) && !changed && (
+        <MessageBar intent="success" role="status">
+          <MessageBarBody>Saved. Your changes are live.</MessageBarBody>
+        </MessageBar>
+      )}
       <TabList selectedValue={tab} onTabSelect={(_, d) => setTab(String(d.value))}>
         <Tab value="simple" aria-label="Simple">Simple</Tab>
         <Tab value="advanced" aria-label="Advanced">Advanced</Tab>
@@ -338,7 +362,7 @@ export function AutomationEditor() {
         isNew && !text ? (
           <div className="stack">
             <p>Start from a recipe, or from a blank automation.</p>
-            <RecipePicker onDone={() => navigate("/admin/automations")} />
+            <RecipePicker onDone={(created) => navigate("/admin/automations", { state: { created } })} />
             <div><Button onClick={() => setEdited(BLANK)}>Start blank</Button></div>
           </div>
         ) : sentence ? (

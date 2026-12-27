@@ -63,14 +63,15 @@ describe("top bar", () => {
     expect(screen.queryByRole("link", { name: "Devices" })).not.toBeInTheDocument();
   });
 
-  it("shows the six areas and a Home link in the admin center", async () => {
+  it("shows every page in a sidebar and a Home link in the admin center", async () => {
     setNarrow(false);
     bar(ADMIN, "/admin/users");
-    const nav = await screen.findByRole("navigation", { name: "Areas" });
+    const nav = await screen.findByRole("navigation", { name: "Main" });
     const names = Array.from(nav.querySelectorAll("a")).map((a) => a.textContent);
-    expect(names).toEqual(["Overview", "Devices", "Dashboards", "Automations", "Access", "System"]);
-    expect(screen.getByRole("link", { name: "Access" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("link", { name: "Access" })).toHaveAttribute("href", "/admin/users");
+    expect(names.slice(0, 4)).toEqual(["Overview", "Inbox", "All devices", "All dashboards"]);
+    expect(names).toContain("Who can use what");
+    expect(screen.getByRole("link", { name: "People" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "People" })).toHaveAttribute("href", "/admin/users");
     expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
   });
 
