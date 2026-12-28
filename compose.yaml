@@ -4,7 +4,8 @@
 
 services:
   cave:
-    build: {context: ., dockerfile: deploy/core/Dockerfile}
+    # CAVE_BUILD is set by deploy/install.sh (the commit being built); System > About shows it
+    build: {context: ., dockerfile: deploy/core/Dockerfile, args: {CAVE_BUILD: "${CAVE_BUILD:-unknown}"}}
     image: cave-core:local
     pull_policy: never
     ports: ["${CAVE_PORT:-8443}:8443"]

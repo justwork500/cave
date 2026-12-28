@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { expectAccessible } from "../../test/axe";
@@ -81,6 +81,21 @@ describe("top bar", () => {
     expect(await screen.findByRole("link", { name: "Home" })).toBeInTheDocument();
     expect(screen.queryByText("Gate")).not.toBeInTheDocument();
     expect(screen.getByText("Lab")).toHaveAttribute("title", "You don't have access to this dashboard");
+  });
+
+  it("lists dashboards and the Inbox down the left in the Home app", async () => {
+    setNarrow(false);
+    bar(SAM);
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    expect(await within(nav).findByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
+    expect(within(nav).getByRole("link", { name: "Inbox" })).toHaveAttribute("href", "/inbox");
+  });
+
+  it("keeps a wall tablet's top bar, with no sidebar", async () => {
+    setNarrow(false);
+    bar({ ...SAM, kind: "screen" });
+    expect(await screen.findByRole("navigation", { name: "Dashboards" })).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Main" })).not.toBeInTheDocument();
   });
 
   it("counts new notifications live", async () => {

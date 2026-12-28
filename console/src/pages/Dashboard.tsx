@@ -124,6 +124,7 @@ export function DashboardBody({ view: d }: { view: DashboardView }) {
           ))}
         </TabList>
       )}
+      <div className="dash-sections">
       {current?.sections.map((s, i) => (
         <section key={i} className="dash-section">
           {s.title && (
@@ -144,6 +145,7 @@ export function DashboardBody({ view: d }: { view: DashboardView }) {
           </div>
         </section>
       ))}
+      </div>
     </>
   );
 }

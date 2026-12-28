@@ -1,5 +1,6 @@
 """System API: local network ranges and trusted proxies, the HTTPS certificate, and MQTT status."""
 
+import os
 import tarfile
 import tempfile
 from datetime import UTC, datetime
@@ -84,6 +85,7 @@ def get_about(request: Request, p: Caller) -> dict[str, Any]:
     states: StateMachine = request.app.state.states
     return {
         "version": request.app.version,
+        "build": os.environ.get("CAVE_BUILD", "unknown"),
         "started_at": started.isoformat(),
         "timezone": zone_name(),
         "server_time": local_now().isoformat(),

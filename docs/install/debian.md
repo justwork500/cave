@@ -111,7 +111,7 @@ git pull
 deploy/install.sh
 ```
 
-The installer rebuilds the images and restarts CAVE. Your data, config, passwords and settings are kept. Database changes apply by themselves when CAVE starts.
+The installer rebuilds the images and restarts CAVE. Your data, config, passwords and settings are kept. Database changes apply by themselves when CAVE starts. To confirm which build is running, open System, then About this CAVE: the Build line shows the commit and its date.
 
 ## Back up and restore
 

@@ -1,13 +1,13 @@
 import {
   Button, DrawerBody, DrawerHeader, DrawerHeaderTitle, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger,
-  OverlayDrawer,
+  OverlayDrawer, Tooltip,
 } from "@fluentui/react-components";
 import {
-  DismissRegular, LockClosedRegular, MailInboxRegular, MoreHorizontalRegular, NavigationRegular, PersonRegular,
+  BoardRegular, DismissRegular, LockClosedRegular, MailInboxRegular, MoreHorizontalRegular, NavigationRegular, PersonRegular,
   QuestionCircleRegular,
 } from "@fluentui/react-icons";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { api } from "../../api/client";
 import type { Item, Me } from "../../api/types";
@@ -82,6 +82,49 @@ function UserMenu({ me }: { me: Me }) {
   );
 }
 
+/** The Home app's menu, down the left: the dashboards this person can see, then the Inbox. */
+function HomeSidebar({ rail, unread, onGo }: { rail: boolean; unread: number; onGo?: () => void }) {
+  const dashboards = useDashboards();
+  const entry = (key: string, link: ReactNode, name: string) => (
+    <li key={key}>{rail ? <Tooltip content={name} relationship="label" positioning="after">{link as never}</Tooltip> : link}</li>
+  );
+  return (
+    <nav aria-label="Main" className="side-nav">
+      <div className="side-group">
+        <p className="nav-label">Dashboards</p>
+        <ul>
+          {dashboards.map((d) =>
+            d.allowed ? entry(d.id, (
+              <NavLink to={dashboardPath(d.id)} end onClick={onGo} aria-label={rail ? d.name : undefined}>
+                <span className="side-icon" aria-hidden="true"><BoardRegular /></span>
+                {!rail && <span className="side-text">{d.name}</span>}
+              </NavLink>
+            ), d.name) : (
+              <li key={d.id}>
+                <span className="nav-locked side-locked" title="You don't have access to this dashboard">
+                  <span className="side-icon" aria-hidden="true"><LockClosedRegular /></span>
+                  {!rail && <span className="side-text" title="You don't have access to this dashboard">{d.name}</span>}
+                  <span className="sr-only">{rail ? `${d.name}, restricted` : "restricted"}</span>
+                </span>
+              </li>
+            ))}
+        </ul>
+      </div>
+      <div className="side-group">
+        <ul>
+          {entry("inbox", (
+            <NavLink to="/inbox" onClick={onGo} aria-label={rail ? "Inbox" : undefined}>
+              <span className="side-icon" aria-hidden="true"><MailInboxRegular /></span>
+              {!rail && <span className="side-text">Inbox</span>}
+              {unread > 0 && <span className="side-count" aria-label={`${unread} unread`}>{unread}</span>}
+            </NavLink>
+          ), "Inbox")}
+        </ul>
+      </div>
+    </nav>
+  );
+}
+
 /** The four places an admin goes most, in a bar along the bottom of a phone; everything else is under More. */
 const TABS = ["/admin", "/admin/devices", "/admin/automations", "/inbox"];
 const TAB_LABEL: Record<string, string> = { "/admin/devices": "Devices", "/admin/automations": "Automate" };
@@ -148,9 +191,7 @@ export function MenuBar({ me }: { me: Me }) {
               {admin ? (
                 <Sidebar areas={areas} rail={false} unread={unread} onGo={() => setOpen(false)} />
               ) : (
-                <nav aria-label="Main" className="nav">
-                  <div className="nav-group"><p className="nav-label">Dashboards</p><div className="nav-list"><DashboardLinks onGo={() => setOpen(false)} /></div></div>
-                </nav>
+                <HomeSidebar rail={false} unread={unread} onGo={() => setOpen(false)} />
               )}
               {mode && <div className="nav-group" onClick={() => setOpen(false)}>{mode}</div>}
               {me.kind !== "screen" && <div className="sidebar-foot"><UserMenu me={me} /></div>}
@@ -184,13 +225,26 @@ export function MenuBar({ me }: { me: Me }) {
       </>
     );
   }
+  if (me.kind === "screen") {
+    // a wall tablet shows one dashboard: no sidebar, big targets
+    return (
+      <>
+        <header className="topbar wide">
+          {home}
+          <nav aria-label="Dashboards" className="bar-nav"><DashboardLinks /></nav>
+          {end}
+        </header>
+        <HelpCenter open={help} onClose={() => setHelp(false)} />
+      </>
+    );
+  }
   return (
     <>
-      <header className="topbar wide">
+      <aside className={rail ? "sidebar rail" : "sidebar"}>
         {home}
-        <nav aria-label="Dashboards" className="bar-nav"><DashboardLinks /></nav>
-        {end}
-      </header>
+        <HomeSidebar rail={rail} unread={unread} />
+      </aside>
+      <header className="topbar wide admin-top">{end}</header>
       <HelpCenter open={help} onClose={() => setHelp(false)} />
     </>
   );

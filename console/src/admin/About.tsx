@@ -7,6 +7,7 @@ import { ErrorBar, Page, when } from "./Page";
 
 interface About {
   version: string;
+  build: string;
   started_at: string;
   timezone: string;
   server_time: string;
@@ -61,6 +62,7 @@ export function AboutCave() {
         <section className="stack">
           <dl className="facts">
             <dt>Version</dt><dd>{a.version}</dd>
+            <dt>Build</dt><dd>{a.build}</dd>
             <dt>Running since</dt><dd>{when(a.started_at)} ({uptimeText(a.uptime_seconds)})</dd>
             <dt>Time zone</dt><dd>{a.timezone} (now {when(a.server_time)}). Automation times use this clock.</dd>
             <dt>Devices</dt><dd>{a.devices}</dd>
