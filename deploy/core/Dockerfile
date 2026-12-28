@@ -17,7 +17,9 @@ COPY --from=console /src/core/cave/web/console /src/core/cave/web/console
 RUN pip install --no-cache-dir /src/core && rm -rf /src \
     && groupadd --gid 10001 cave && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin cave \
     && mkdir -p /data /config && chown cave:cave /data /config
-ENV PYTHONUNBUFFERED=1 CAVE_IN_CONTAINER=1
+# which commit this image was built from; after the pip install so a new commit does not redo that layer
+ARG CAVE_BUILD=unknown
+ENV PYTHONUNBUFFERED=1 CAVE_IN_CONTAINER=1 CAVE_BUILD=$CAVE_BUILD
 USER cave
 WORKDIR /data
 EXPOSE 8443

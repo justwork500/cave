@@ -48,12 +48,13 @@ describe("renaming", () => {
 
 describe("about", () => {
   it("shows what is running and how to back up", async () => {
-    mockApi({ "GET /system/mqtt": { status: "connected", broker: "mqtt:1883", last_error: null, entities: 7 }, "GET /system/about": { version: "0.1.0", started_at: "2026-12-14T08:00:00Z", timezone: "America/Los_Angeles",
+    mockApi({ "GET /system/mqtt": { status: "connected", broker: "mqtt:1883", last_error: null, entities: 7 }, "GET /system/about": { version: "0.1.0", build: "7a0f6e9 (2026-12-27)", started_at: "2026-12-14T08:00:00Z", timezone: "America/Los_Angeles",
                                      server_time: "2026-12-14T15:00:00-08:00", uptime_seconds: 90000,
                                      database_bytes: 2_500_000, devices: 12, people: 3, groups: 1, wall_tablets: 2,
                                      config_errors: 0 } });
     renderWith(<AboutCave />, "/admin/system/about");
     expect(await screen.findByText("0.1.0")).toBeInTheDocument();
+    expect(screen.getByText("7a0f6e9 (2026-12-27)")).toBeInTheDocument();
     expect(screen.getByText("2.4 MB")).toBeInTheDocument();
     expect(screen.getByText(/America\/Los_Angeles/)).toBeInTheDocument();
     expect(screen.getByText(/deploy\/backup.sh/)).toBeInTheDocument();

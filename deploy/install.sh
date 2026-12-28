@@ -163,6 +163,9 @@ if [[ $DRY -eq 1 ]]; then
 fi
 
 # ---- 7. Build and start ----
+# System > About shows which commit this image came from (stays "unknown" outside a git checkout)
+CAVE_BUILD=$(git -C "$ROOT" log -1 --format='%h (%cs)' 2>/dev/null || echo unknown)
+export CAVE_BUILD
 docker compose build
 docker compose up -d
 say "Waiting for CAVE to start…"

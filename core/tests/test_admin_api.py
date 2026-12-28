@@ -117,6 +117,16 @@ def test_rename_group_and_screen_are_audited_with_old_and_new(app, client, users
     assert log["screen.rename"]["old"] == {"name": "Hall"} and log["screen.rename"]["new"] == {"name": "Hallway"}
 
 
+def test_about_says_which_build_is_running(app, client, users, monkeypatch):
+    from tests.conftest import sign_in
+
+    monkeypatch.setenv("CAVE_BUILD", "abc1234 (2026-12-27)")
+    c = sign_in(client, "admin", "pw-admin-1234", users.admin_totp)
+    assert c.get("/api/v1/system/about").json()["build"] == "abc1234 (2026-12-27)"
+    monkeypatch.delenv("CAVE_BUILD")
+    assert c.get("/api/v1/system/about").json()["build"] == "unknown"
+
+
 def test_about_needs_the_system_section(app, client, users):
     from tests.conftest import sign_in
 
